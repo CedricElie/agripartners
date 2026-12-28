@@ -75,10 +75,10 @@ Les Unités Logiques de Traitement (ULT) représentent les composants logiciels 
     *   *Actions :* Verrouillage du trajet à `'Affecte'`, appel API OpenStreetMap pour itinéraire optimal, envoi du code PIN.
 *   **ULT-03.3 : `POST /api/iot/telemetry`** ──> Flux de capteurs thermiques et alertes (`OP-11`).
     *   *Entrées :* `id_trajet`, `coordonnees_gps`, `temperature_actuelle`.
-    *   *Actions :* Si température > seuil, émission immédiate d'un webhook d'alerte à l'acheteur et l'assureur.
+    *   *Actions :* Si température > seuil, émission immédiate d'un webhook d'alerte à l'acheteur et au producteur/vendeur.
 
 -------------------------------------------------------------------------------
-4. ULT-04 : Module de Négociation & Bids (Le cœur transactionnel dynamique)
+4. ULT-04 : Module de Négociation & Bids (Le cœur de mise en relation dynamique)
 -------------------------------------------------------------------------------
 *   **ULT-04.1 : `POST /api/lots/:id_lot/bids`** ──> Soumission d'une contre-offre (`OP-18`).
     *   *Entrées :* `quantite_proposee`, `prix_unitaire_propose`, `devise`.
@@ -92,7 +92,7 @@ Les Unités Logiques de Traitement (ULT) représentent les composants logiciels 
 *   **ULT-04.3 : `PUT /api/bids/:id_bid/decision`** ──> Clôture ou refus de négociation (`OP-20`).
     *   *Entrées :* `action` ('Accepter' ou 'Refuser').
     *   *Actions (Mutex Transactionnelle `SELECT FOR UPDATE`) :*
-        - *Si 'Accepter' :* Statut Bid -> `'Accepte'`, instanciation de `COMMANDE`/`COMPOSER` à ces tarifs négociés, déduction du stock du lot. Expiration automatique de tous les autres bids en attente incompatibles avec le nouveau stock résiduel (`ROG-08`).
+        - *Si 'Accepter' :* Statut Bid -> `'Accepte'`, instanciation de `COMMANDE`/`COMPOSER` avec les quantités et prix indicatifs convenus (sans traitement de paiement), déduction du stock du lot. Expiration automatique de tous les autres bids en attente incompatibles avec le nouveau stock résiduel (`ROG-08`).
         - *Si 'Refuser' :* Statut Bid -> `'Refuse'`.
         - *Dans tous les cas :* Décrémentation correspondante de `LOT_PRODUIT.nombre_bids_ouverts`.
 
@@ -101,7 +101,7 @@ Les Unités Logiques de Traitement (ULT) représentent les composants logiciels 
 -------------------------------------------------------------------------------
 *   **ULT-05.1 : `POST /api/evaluations/utilisateur`** ──> Notation d'acteur (`OP-17`).
     *   *Entrées :* `id_cible`, `note` (1..5), `commentaire`, `id_commande_optionnel`.
-    *   *Actions :* Validation antispam `ROG-06` (vérifie que l'auteur et la cible partagent une transaction confirmée), insertion de la note, recalcul de la moyenne globale.
+    *   *Actions :* Validation antispam `ROG-06` (vérifie que l'auteur et la cible partagent une commande clôturée dont la livraison a été confirmée), insertion de la note, recalcul de la moyenne globale.
 *   **ULT-05.2 : `POST /api/evaluations/article`** ──> Notation d'article technique (`OP-17`).
     *   *Entrées :* `id_article`, `note` (1..5), `commentaire`.
 

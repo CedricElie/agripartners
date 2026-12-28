@@ -178,7 +178,7 @@ RÈGLES D'ÉMISSION & RÉSULTATS :
 
 
 ===============================================================================
-C. PROCESSUS DES ACHETEURS B2B (COMMERCIALISATION & TRANSACTION HORS-PLATEFORME)
+C. PROCESSUS DES ACHETEURS B2B (MISE EN RELATION & CONFIRMATION DE LIVRAISON)
 ===============================================================================
 
 -------------------------------------------------------------------------------
@@ -193,35 +193,35 @@ SYNCHRONISATION :
 
 TRAITEMENT / ACTIONS :
   1. Blocage temporaire des stocks du lot sélectionné (statut "Réservé").
-  2. Enregistrement de la commande avec le statut "Initiée (Paiement hors-plateforme)".
-  3. Génération d'un Bon de Commande avec transmission des coordonnées de contact aux deux parties.
+  2. Enregistrement de la commande avec le statut "Initiée" (accord purement informatif et logistique, sans gestion financière ni paiement sur la plateforme).
+  3. Génération d'un Bon de Mise en Relation avec transmission des coordonnées de contact aux deux parties.
 
 RÈGLES D'ÉMISSION & RÉSULTATS :
   - Toujours :
-    -> RS-07.1 : Commande réservée hors-ligne.
+    -> RS-07.1 : Commande réservée (accord de mise en relation).
     -> RS-07.2 : Demande d'acheminement logistique émise.
     -> RS-07.3 : Bon de mise en relation transmis aux deux parties.
 
 -------------------------------------------------------------------------------
-OPÉRATION 08 : Double Confirmation d'Exécution et Clôture B2B (et Demande de Notation)
+OPÉRATION 08 : Double Confirmation de Livraison et Clôture B2B (et Demande de Notation)
 -------------------------------------------------------------------------------
 ÉVÉNEMENTS DÉCLENCHEURS :
-  - EV-08.1 : Déclaration de paiement et livraison hors-ligne soumise par le Vendeur (Producteur ou Grossiste)
-  - EV-08.2 : Déclaration de paiement et réception hors-ligne soumise par l'Acheteur (Grossiste ou Détaillant)
+  - EV-08.1 : Confirmation d'expédition / remise physique soumise par le Vendeur (Producteur ou Grossiste)
+  - EV-08.2 : Confirmation de réception physique soumise par l'Acheteur (Grossiste ou Détaillant)
 
 SYNCHRONISATION :
-  EV-08.1 ET EV-08.2 (Double confirmation obligatoire)
+  EV-08.1 ET EV-08.2 (Double confirmation physique de livraison)
 
 TRAITEMENT / ACTIONS :
-  1. Clôture de la commande et validation définitive de la transaction en base de données.
-  2. Libération définitive des lots de produits (statut mis à "Vendu").
-  3. Mise à jour de l'historique et de l'indice de confiance (score de fiabilité B2B) des deux acteurs.
+  1. Clôture opérationnelle de la commande en base de données (aucune donnée bancaire ni déclaration de paiement collectée).
+  2. Mise à jour définitive des lots de produits (statut mis à "Vendu").
+  3. Mise à jour de l'historique logistique et de l'indice de confiance (score de fiabilité B2B) des deux acteurs.
 
 RÈGLES D'ÉMISSION & RÉSULTATS :
-  - Si [Les deux acteurs déclarent la réussite de la transaction] :
-    -> RS-08.1 : Transaction clôturée avec succès (Livrée & Payée).
-  - Si [Une ou les deux parties déclarent un litige (non payé ou non reçu)] :
-    -> RS-08.2 : Alerte de litige émise (Commande suspendue "En litige").
+  - Si [Les deux acteurs confirment la bonne livraison et réception du lot] :
+    -> RS-08.1 : Commande clôturée avec succès (Livrée & Clôturée).
+  - Si [Une partie signale un incident logistique ou de conformité qualité] :
+    -> RS-08.2 : Alerte d'incident de livraison émise (Commande marquée "Incident").
   - Toujours :
     -> RS-08.3 : Demande de notation mutuelle sur 5 étoiles (Acheteur <-> Producteur <-> Transporteur) émise.
 
@@ -291,7 +291,7 @@ RÈGLES D'ÉMISSION & RÉSULTATS :
     -> RS-11.1 : Flux logistique sain (Statut "En transit - OK", déclenchant l'arrivée logistique).
   - Si [La température dépasse le seuil critique (rupture de la chaîne du froid)] :
     -> RS-11.2 : Alerte de rupture thermique émise.
-    -> RS-11.3 : Notification instantanée à l'Acheteur B2B et à l'Assureur partenaire pour analyse d'indemnisation.
+    -> RS-11.3 : Notification instantanée à l'Acheteur B2B et au Producteur/Vendeur pour action corrective immédiate.
 
 
 ===============================================================================
@@ -299,24 +299,24 @@ E. PROCESSUS DE L'EXPERT AGRONOME (CONSEIL & TÉLÉ-CONSULTATION)
 ===============================================================================
 
 -------------------------------------------------------------------------------
-OPÉRATION 12 : Réservation de Consultation Agronomique Premium
+OPÉRATION 12 : Planification de Télé-Consultation Agronomique
 -------------------------------------------------------------------------------
 ÉVÉNEMENTS DÉCLENCHEURS :
   - EV-12.1 : Demande de conseil technique postée par un Agriculteur / Coopérative
   - EV-12.2 : Créneau de disponibilité choisi dans le calendrier en ligne de l'Expert (RS-03.1)
-  - EV-12.3 : Intention de réservation soumise par l'Agriculteur (RS-03.1)
+  - EV-12.3 : Demande de rendez-vous soumise par l'Agriculteur (RS-03.1)
 
 SYNCHRONISATION :
   EV-12.1 ET EV-12.2 ET EV-12.3
 
 TRAITEMENT / ACTIONS :
-  1. Réservation et blocage temporaire du créneau de l'expert.
+  1. Réservation et blocage du créneau dans l'agenda de l'expert.
   2. Génération automatique d'une salle de visioconférence sécurisée intégrée à la plateforme.
-  3. Envoi des détails de contact pour le règlement hors-plateforme du forfait d'expertise.
+  3. Transmission des coordonnées de contact et de la confirmation de rendez-vous (mise en relation uniquement, sans facturation ni paiement sur AGP).
 
 RÈGLES D'ÉMISSION & RÉSULTATS :
   - Toujours :
-    -> RS-12.1 : Télé-consultation planifiée (en attente de règlement hors-ligne).
+    -> RS-12.1 : Télé-consultation planifiée et confirmée.
     -> RS-12.2 : Salle virtuelle générée.
 
 -------------------------------------------------------------------------------
@@ -378,11 +378,11 @@ SYNCHRONISATION :
 TRAITEMENT / ACTIONS :
   1. Blocage temporaire des stocks du lot de gros (statut "Réservé").
   2. Enregistrement de la commande distributeur avec le statut "Initiée".
-  3. Transmission des informations de contact pour exécution de la transaction hors-ligne.
+  3. Transmission des informations de contact pour coordination directe entre les parties.
 
 RÈGLES D'ÉMISSION & RÉSULTATS :
   - Toujours :
-    -> RS-15.1 : Commande distributeur réservée hors-ligne.
+    -> RS-15.1 : Commande distributeur réservée.
     -> RS-15.2 : Demande d'acheminement logistique secondaire émise (réinjectée dans l'OP-09).
 
 -------------------------------------------------------------------------------
@@ -423,7 +423,7 @@ SYNCHRONISATION :
 
 TRAITEMENT / ACTIONS :
   1. Contrôle de validité de la note (obligatoirement un entier compris entre 1 et 5).
-  2. Pour les notations d'acteurs (Producteurs, Grossistes, Détaillants, Transporteurs, Experts) : vérification de l'existence d'une transaction d'échange clôturée réelle entre l'auteur et la cible (anti-spam ROG-06).
+  2. Pour les notations d'acteurs (Producteurs, Grossistes, Détaillants, Transporteurs, Experts) : vérification de l'existence d'une commande clôturée réelle (livraison confirmée) entre l'auteur et la cible (anti-spam ROG-06).
   3. Enregistrement de la note et du commentaire textuel libre dans la table d'évaluation correspondante.
   4. Calcul dynamique et mise à jour de la note globale moyenne de la cible (utilisateur ou article de blog) sur 5 étoiles.
 
@@ -551,8 +551,8 @@ graph TD
     RS042 --> OP07{OP-07: Prise Commande & Mise en relation}
     RS062 --> OP07
     EV071[EV-07.1: Panier Acheteur validé] --> OP07
-    EV072[EV-07.2: Accord de vente Producteur] --> OP07
-    OP07 --> RS071[RS-07.1: Commande enregistrée hors-ligne]
+    EV072[EV-07.2: Accord de mise en relation Producteur] --> OP07
+    OP07 --> RS071[RS-07.1: Commande réservée]
     OP07 --> RS072[RS-07.2: Demande transport émise]
     OP07 --> RS073[RS-07.3: Bon de mise en relation envoyé]
 
@@ -572,15 +572,15 @@ graph TD
     %% Opération 11 : Logistique IoT
     RS101 --> OP11{OP-11: Suivi Logistique IoT}
     EV112[EV-11.2: Télémétrie Capteur IoT] --> OP11
-    OP11 -->|Si rupture thermique| RS112[RS-11.2: Alerte rupture chaîne froid & Assureur]
-    OP11 -->|Si conforme| RS111[RS-11.1: Transit OK (Livraison arrivée)]
+    OP11 -->|Si rupture thermique| RS112[RS-11.2: Alerte rupture chaîne froid Acheteur/Producteur]
+    OP11 -->|Si conforme| RS111[RS-11.1: Transit OK - Livraison arrivée]
 
-    %% Opération 08 : Double Confirmation Transaction
-    RS111 --> OP08{OP-08: Double Confirmation Transaction}
-    EV081[EV-08.1: Déclaration paiement Vendeur] --> OP08
-    EV082[EV-08.2: Déclaration réception Acheteur] --> OP08
-    OP08 -->|Succès| RS081[RS-08.1: Transaction clôturée avec succès]
-    OP08 -->|Litige| RS082[RS-08.2: Commande en litige suspendue]
+    %% Opération 08 : Double Confirmation de Livraison
+    RS111 --> OP08{OP-08: Double Confirmation Livraison}
+    EV081[EV-08.1: Confirmation remise Vendeur] --> OP08
+    EV082[EV-08.2: Confirmation réception Acheteur] --> OP08
+    OP08 -->|Succès| RS081[RS-08.1: Commande clôturée avec succès]
+    OP08 -->|Incident| RS082[RS-08.2: Incident de livraison signalé]
     OP08 --> RS083[RS-08.3: Demande de notation de confiance émise]
 
     %% Distribution Multi-Tier B2B : Grossiste (OP-14 & OP-15)
@@ -609,7 +609,7 @@ graph TD
     EV122[EV-12.2: Créneau Expert choisi] --> OP12{OP-12: Réservation Visioconférence}
     EV123[EV-12.3: Intention de réservation] --> OP12
     EV121 --> OP12
-    OP12 --> RS121[RS-12.1: Télé-consultation confirmée hors-ligne]
+    OP12 --> RS121[RS-12.1: Télé-consultation confirmée]
     OP12 --> RS122[RS-12.2: Salle visio prête]
 
     RS031 --> EV132[EV-13.2: Soumission Article par l'Expert]

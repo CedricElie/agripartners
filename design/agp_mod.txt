@@ -24,7 +24,7 @@ profils organisationnels distincts sont configurés dans la base de données :
 5.  **Magasinier [MAG]** : Gère ses entrepôts physiques, déclare les espaces volumétriques de stockage disponibles et enregistre l'entrée/sortie des marchandises.
 6.  **Inspecteur Qualité [INS]** : Audite les lots de récolte et enregistre les certificats de grade et d'humidité dotés d'un chaînage de hash local.
 7.  **Expert Agronome [EXP]** : Rédige des articles techniques sur le blog de la plateforme et dispense des télé-consultations à distance.
-8.  **Administrateur [ADM]** : Supervise la plateforme, arbitre les litiges de double confirmation transactionnelle et valide les nouveaux comptes acteurs.
+8.  **Administrateur [ADM]** : Supervise la plateforme, modère les signalements d'incidents de livraison/qualité et valide les comptes acteurs.
 
 ===============================================================================
 II. MATRICE DE DROITS D'ACCÈS AUX DONNÉES (MATRICE CRUD)
@@ -48,12 +48,10 @@ La matrice ci-dessous définit les droits d'accès pour chaque table logique (d�
 
 | **COMMANDE** | C (vente), R, U | C, R, U | C (achat), R, U | R (liée) | R (liée) | - | - | C, R, U, D |
 | **COMPOSER** | C (vente), R | C, R, U | C (achat), R | - | R (liée) | - | - | C, R, U, D |
-| **TRANSACTION** | R, U (double-c) | R, U (double-c) | R, U (double-c) | - | - | - | - | C, R, U, D |
 | **TRAJET_TRANSPORT** | R (liée) | R (liée) | R (liée) | R, U (statut) | R (liée) | - | - | C, R, U, D |
 | **CANDIDATURE_TRANSPORT** | R (reçue) | R (reçue) | R (reçue) | C, R, U, D (propres) | - | - | - | C, R, U, D |
 | **ENTREPOT** | R | R | R | R | C, R, U (propres) | - | - | C, R, U, D |
 | **STOCKER** | R (propre) | R (propre) | R (propre) | R (liée) | C, R, U, D | - | - | C, R, U, D |
-| **ASSURANCE** | C, R | - | - | - | - | - | - | C, R, U, D |
 | **ARTICLE_BLOG** | R | R | R | R | R | R | C, R, U, D (propres) | C, R, U, D |
 | **TELE_CONSULTATION** | C, R, U | - | - | - | - | - | C, R, U | C, R, U, D |
 | **EVALUATION_UTILISATEUR** | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | R | C, R, U | C, R, U, D |
@@ -86,27 +84,27 @@ ROG-03 : Règle d'Immutabilité de la Certification (Chaînage de Hash Local)
 
 
 -------------------------------------------------------------------------------
-ROG-04 : Règle d'Isolation Financière (Portefeuille)
+ROG-04 : Règle de Neutralité Financière (Zéro Paiement / Zéro Portefeuille)
 -------------------------------------------------------------------------------
--   **Règle :** La colonne `solde_portefeuille` d'un utilisateur est strictement confidentielle. Aucun acteur de la plateforme n'a le droit de lire le solde financier ou l'historique complet des transactions d'un tiers.
--   **Application :** Les requêtes SQL de l'API REST limitent strictement la lecture du profil d'autrui aux données publiques métiers (nom, type d'acteur, note de confiance, localité). Le solde n'est lisible que par l'utilisateur connecté lui-même.
+-   **Règle :** AgriPartners est une pure plateforme d'information, de mise en relation et de coordination logistique. Aucun portefeuille électronique, séquestre (escrow), crédit, assurance ni paiement n'est stocké, initié ou traité sur la plateforme.
+-   **Application :** La base de données ne contient aucune donnée bancaire, aucun solde financier ni aucun registre de paiement. Tous les prix affichés sur les annonces, bids ou offres de transport ont une valeur strictement indicative ; tout règlement financier éventuel s'effectue librement hors-plateforme entre les parties.
 
 -------------------------------------------------------------------------------
-ROG-05 : Règle d'Arbitrage et Double Signature
+ROG-05 : Règle de Double Confirmation de Livraison
 -------------------------------------------------------------------------------
--   **Règle :** Pour éviter les fraudes lors des règlements hors-ligne, le statut d'une commande ne peut passer à "Clôturée / Livrée" que si le vendeur ET l'acheteur déclarent tous deux la bonne fin de la transaction.
--   **Application :** En cas de discordance (ex: l'un déclare "payé" et l'autre "litige"), la commande passe automatiquement sous le contrôle organisationnel de l'Administrateur, qui est le seul rôle à disposer des droits de modification forcée de la table `TRANSACTION` pour trancher après enquête.
+-   **Règle :** Pour garantir la fiabilité opérationnelle du suivi, le statut d'une commande (`COMMANDE`) ne peut passer à "Clôturée" que si le vendeur confirme la remise/expédition ET l'acheteur confirme la réception physique du lot.
+-   **Application :** En cas de discordance logistique ou qualité (ex: lot non livré ou non conforme), la commande passe à l'état "Incident" pour modération par l'Administrateur sur le seul plan opérationnel et de réputation (sans arbitrage financier).
 
 -------------------------------------------------------------------------------
 ROG-06 : Évaluation Uniquement Après Double Confirmation (Spam-blocker)
 -------------------------------------------------------------------------------
--   **Règle :** Un utilisateur ne peut émettre d'évaluation sur un autre acteur (`EVALUATION_UTILISATEUR`) que si une transaction B2B (`TRANSACTION`) ou logistique (`TRAJET_TRANSPORT`) les a officiellement mis en relation et a été "Doublement confirmée / Clôturée".
+-   **Règle :** Un utilisateur ne peut émettre d'évaluation sur un autre acteur (`EVALUATION_UTILISATEUR`) que si une commande B2B (`COMMANDE`) ou logistique (`TRAJET_TRANSPORT`) les a officiellement mis en relation et a atteint le statut "Clôturée" (ou "Livrée").
 -   **Application :** Les requêtes de création d'évaluation sont refusées par l'API si aucun identifiant de commande commune clôturée n'est fourni, évitant ainsi le spam de faux avis.
 
 -------------------------------------------------------------------------------
 ROG-07 : Confidentialité Absolue des Enchères (B2B Private Bidding)
 -------------------------------------------------------------------------------
--   **Règle :** Les détails financiers et volumétriques d'un `BID` ne sont visibles que par l'acheteur émetteur et le vendeur propriétaire du lot.
+-   **Règle :** Les détails tarifaires et volumétriques d'un `BID` ne sont visibles que par l'acheteur émetteur et le vendeur propriétaire du lot.
 -   **Application :** Les requêtes de consultation du catalogue renvoient le compteur public anonymisé `nombre_bids_ouverts`. Les lignes individuelles et historiques de `BID` sont filtrées au niveau de la couche API en vérifiant la correspondance de session UUID avec l'émetteur ou le destinataire légitime.
 
 -------------------------------------------------------------------------------
@@ -149,12 +147,10 @@ Le MOD régit le cycle de vie des états métiers stockés dans la base de donn�
 2. Cycle de vie du TRAJET_TRANSPORT :
    [En attente d'offre] ──> [Candidatures déposées] ──> [Affecté au Véhicule] ──> [En cours (IoT actif)] ──> [Livré]
 
-3. Cycle de vie de la TRANSACTION :
-   [En attente] ──> [Confirmé par le Vendeur] ──> [Doublement confirmé (Clôturé)]
-        │                    │
-        │                    └──> [Litige ouvert par l'Acheteur] ──> [Arbitrage Admin]
-        │
-        └──> [Confirmé par l'Acheteur] ──> [Litige ouvert par le Vendeur] ──> [Arbitrage Admin]
+3. Cycle de vie de la COMMANDE (Mise en relation & Livraison) :
+   [Initiée] ──> [Confirmée] ──> [En transit] ──> [Livrée] ──> [Clôturée (Double confirmation physique)]
+                                                      │
+                                                      └──> [Incident (Signalement logistique/qualité)] ──> [Modération Admin]
 
 4. Cycle de vie du BID (Enchères / Négociation) :
    [En attente (Soumis)] ──> [Accepté (Commande automatique générée)]

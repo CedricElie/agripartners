@@ -104,16 +104,16 @@ OP-07 : Prise de Commande (Mise en Relation et Réservation du Lot)
     Blocage du stock (statut "Réservé"), génération du Bon de Commande PDF avec coordonnées PII révélées aux deux parties, et émission de la demande de transport.
 
 -------------------------------------------------------------------------------
-OP-08 : Double Confirmation d'Exécution et Clôture B2B
+OP-08 : Double Confirmation de Livraison et Clôture B2B
 -------------------------------------------------------------------------------
--   **Phase 1 [M] (Vendeur & Acheteur, Hors-plateforme, Ponctuel)** :
-    Paiement fiduciaire hors-ligne (Mobile Money, virement bancaire, espèces) et remise physique de la marchandise.
+-   **Phase 1 [M] (Vendeur & Acheteur, Terrain / Entrepôt, Ponctuel)** :
+    Remise et réception physique de la marchandise (tout règlement financier éventuel s'effectue librement hors-plateforme).
 -   **Phase 2 [S] (Vendeur & Acheteur, Mobile/Bureau, Ponctuel)** :
-    Chaque partie se connecte pour cliquer sur "Confirmer la transaction".
+    Chaque partie se connecte pour confirmer l'expédition (Vendeur) et la réception physique (Acheteur).
 -   **Phase 3 [A] (Système, Serveur, Temps réel)** :
-    Vérification de la concordance des déclarations. Si les deux confirment, clôture de la commande, déblocage définitif du stock et mise à jour du score de confiance B2B.
--   **Phase 4 [S] (Administrateur, Bureau, En cas de litige)** :
-    Si une seule partie valide ou en cas de conflit, ouverture d'un ticket de médiation administrative avec saisie manuelle de la clôture après vérification des reçus.
+    Vérification de la concordance des confirmations de livraison. Si les deux confirment, clôture de la commande, mise à jour définitive du stock et recalcul du score de confiance B2B.
+-   **Phase 4 [S] (Administrateur, Bureau, En cas d'incident)** :
+    Si une partie signale un incident logistique ou de conformité qualité, ouverture d'un ticket de modération opérationnelle sur la commande.
 
 -------------------------------------------------------------------------------
 OP-09 : Soumission de Disponibilité et Candidature au Transport
@@ -137,15 +137,15 @@ OP-11 : Suivi Logistique IoT et Alerte de la Chaîne du Froid
 -   **Phase 1 [A] (Boîtier IoT connecté, Camion en transit, Périodique - Toutes les 5 min)** :
     Capture autonome des données de géolocalisation GPS et de température du compartiment, et transmission asynchrone des trames de télémétrie par réseau cellulaire GSM/LoRa.
 -   **Phase 2 [A] (Système, Serveur, Temps réel)** :
-    Stockage des mesures en base de données et comparaison avec le seuil critique du produit. Si dépassement : envoi instantané d'une alerte Push/SMS de rupture thermique à l'Acheteur B2B et à l'Assureur.
+    Stockage des mesures en base de données et comparaison avec le seuil critique du produit. Si dépassement : envoi instantané d'une alerte Push/SMS de rupture thermique à l'Acheteur B2B et au Producteur/Vendeur.
 
 -------------------------------------------------------------------------------
-OP-12 : Réservation de Consultation Agronomique Premium
+OP-12 : Planification de Télé-Consultation Agronomique
 -------------------------------------------------------------------------------
 -   **Phase 1 [S] (Agriculteur, Mobile, Ponctuel)** :
     Sélection d'un créneau dans l'agenda d'un expert disponible.
 -   **Phase 2 [A] (Système, Serveur, Temps réel)** :
-    Génération automatique d'une salle de visioconférence WebRTC sécurisée intégrée, et envoi des modalités de règlement hors-ligne pour la consultation.
+    Génération automatique d'une salle de visioconférence WebRTC sécurisée intégrée, et envoi de la confirmation de rendez-vous aux deux parties (mise en relation uniquement, sans facturation ni paiement).
 
 -------------------------------------------------------------------------------
 OP-13 : Rédaction et Publication d'un Article Technique (Blog)
@@ -191,7 +191,7 @@ OP-17 : Soumission d'une Évaluation sur 5 Étoiles (Acteur ou Article)
 -   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Ponctuel)** :
     L'utilisateur (acheteur, vendeur, transporteur ou lecteur) remplit le formulaire de notation sur 5 étoiles et rédige un commentaire explicatif sur l'interface.
 -   **Phase 2 [A] (Système, Serveur, Temps réel)** :
-    Vérification automatique de la validité de la note (de 1 à 5). Pour les acteurs, contrôle anti-spam (`ROG-06`) vérifiant que l'auteur et la cible sont liés par une transaction clôturée réelle.
+    Vérification automatique de la validité de la note (de 1 à 5). Pour les acteurs, contrôle anti-spam (`ROG-06`) vérifiant que l'auteur et la cible sont liés par une commande clôturée réelle (livraison confirmée).
 -   **Phase 3 [A] (Système, Serveur, Temps réel)** :
     Enregistrement en base de données de l'évaluation, recalcul de la moyenne pondérée de la cible et mise à jour de la note de confiance (étoiles) affichée sur son profil ou article.
 

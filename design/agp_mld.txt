@@ -19,9 +19,10 @@ RÈGLES DE PASSAGE DU MCD AU MLD RELATIONNEL
 3. **Associations N:N** : L'association donne lieu à une table de jointure associative, 
    dont la Clé Primaire est composée des Clés Primaires des entités liées (PK composite).
    - Exemple : Une commande comporte plusieurs lots -> Table `COMPOSER` avec PK composite (`id_commande`, `id_lot`).
-4. **Onboarding Progressif & B2B Offline Registry** : Les tables intègrent des statuts 
-   obligatoires (`statut_compte`, `statut_confirmation`, `statut_candidature`) pour 
-   coordonner les flux opérationnels décrits dans le MCT.
+4. **Onboarding Progressif & Suivi de Livraison (Zéro Paiement)** : Les tables intègrent des statuts 
+   obligatoires (`statut_compte`, `statut_commande`, `statut_candidature`) pour 
+   coordonner les flux opérationnels décrits dans le MCT, sans aucun portefeuille,
+   registre de paiement ni donnée financière réglementée.
 
 ===============================================================================
 II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
@@ -36,12 +37,11 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **prenom** (VARCHAR(100), NOT NULL) : Prénom.
 *   **nom_utilisateur** (VARCHAR(50), UNIQUE, NOT NULL) : Nom d'utilisateur (username unique).
 *   **email** (VARCHAR(150), UNIQUE, NOT NULL) : Adresse email.
-*   **telephone** (VARCHAR(20), UNIQUE, NOT NULL) : Numéro de téléphone (clé Mobile Money).
+*   **telephone** (VARCHAR(20), UNIQUE, NOT NULL) : Numéro de téléphone de contact.
 *   **mot_de_passe** (VARCHAR(255), NOT NULL) : Hash sécurisé du mot de passe (BCrypt/Argon2).
 *   **type_acteur** (VARCHAR(30), NOT NULL) : Secteur d'activité principal ('Agriculteur', 'Grossiste', 'Détaillant', 'Transporteur', 'Magasinier', 'Expert').
 *   **statut_compte** (VARCHAR(20), NOT NULL) : Niveau de profil ('Incomplet', 'Complet').
 *   **localite** (VARCHAR(100), NULL) : Ville ou localité de base de l'acteur (pour la logistique).
-*   **solde_portefeuille** (DECIMAL(12,2), DEFAULT 0.00) : Solde financier résiduel.
 *   **localisation_latitude** (DECIMAL(9,6), NULL) : Coordonnée GPS latitude de l'acteur.
 *   **localisation_longitude** (DECIMAL(9,6), NULL) : Coordonnée GPS longitude de l'acteur.
 *   **date_inscription** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de création.
@@ -113,36 +113,24 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 -------------------------------------------------------------------------------
 7. Table : COMMANDE
 -------------------------------------------------------------------------------
+*Matérialise l'accord de mise en relation et de réservation de stock (aucun paiement traité sur AGP).*
 *   **id_commande** (UUID, PK) : Identifiant unique de la commande.
 *   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Référence à l'acheteur B2B (NOT NULL).
 *   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-*   **statut_commande** (VARCHAR(30), NOT NULL) : État ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'En litige', 'Clôturée').
-*   **montant_total** (DECIMAL(12,2), NOT NULL) : Montant global de la commande.
-*   **devise** (VARCHAR(5), NOT NULL) : Devise de facturation ('FCFA', 'EUR', 'USD').
+*   **statut_commande** (VARCHAR(30), NOT NULL) : État ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'Incident', 'Clôturée', 'Annulée').
+*   **montant_total** (DECIMAL(12,2), NOT NULL) : Montant indicatif convenu entre les parties (règlement hors-plateforme).
+*   **devise** (VARCHAR(5), NOT NULL) : Devise indicative ('FCFA', 'EUR', 'USD').
 
 -------------------------------------------------------------------------------
 8. Table : COMPOSER (Table associative N:N entre Commande et Lot)
 -------------------------------------------------------------------------------
 *   **id_commande** (UUID, PK, FK -> COMMANDE.id_commande)
 *   **id_lot** (UUID, PK, FK -> LOT_PRODUIT.id_lot)
-*   **quantite_commandee** (DECIMAL(12,2), NOT NULL) : Quantité achetée pour ce lot.
-*   **prix_unitaire_facture** (DECIMAL(12,2), NOT NULL) : Prix négocié unitaire pour ce lot.
+*   **quantite_commandee** (DECIMAL(12,2), NOT NULL) : Quantité réservée pour ce lot.
+*   **prix_unitaire_convenu** (DECIMAL(12,2), NOT NULL) : Prix unitaire indicatif convenu pour ce lot.
 
 -------------------------------------------------------------------------------
-9. Table : TRANSACTION
--------------------------------------------------------------------------------
-*Représente le registre fiduciaire de double-signature pour les échanges offline.*
-*   **id_transaction** (UUID, PK) : Identifiant unique de la transaction financière.
-*   **id_commande** (UUID, UNIQUE, FK -> COMMANDE.id_commande) : Clé étrangère unique (1:1 entre Commande et Transaction).
-*   **mode_paiement** (VARCHAR(50), NOT NULL) : Méthode déclarée ('Mobile Money hors-plateforme', 'Virement bancaire hors-plateforme', 'Espèces à la livraison').
-*   **montant_declare** (DECIMAL(12,2), NOT NULL) : Somme négociée déclarée.
-*   **devise** (VARCHAR(5), NOT NULL) : Devise du paiement ('FCFA', 'EUR', 'USD').
-*   **statut_confirmation** (VARCHAR(40), NOT NULL) : État de double confirmation ('En attente', 'Confirmé par le vendeur', 'Confirmé par l\'acheteur', 'Doublement confirmé', 'En litige').
-*   **date_declaration** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Saisie initiale.
-*   **date_confirmation_effective** (TIMESTAMP, NULL) : Date de validation double définitive.
-
--------------------------------------------------------------------------------
-10. Table : TRAJET_TRANSPORT
+9. Table : TRAJET_TRANSPORT
 -------------------------------------------------------------------------------
 *Représente la mission logistique d'un trajet.*
 *   **id_trajet** (UUID, PK) : Identifiant de la mission de transport.
@@ -152,24 +140,24 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **lieu_livraison** (VARCHAR(255), NOT NULL) : Adresse ou coordonnées GPS de livraison.
 *   **date_depart_prevue** (TIMESTAMP, NOT NULL)
 *   **date_livraison_effective** (TIMESTAMP, NULL)
-*   **tarif_transport** (DECIMAL(12,2), NULL) : Tarif final négocié pour la course.
-*   **devise** (VARCHAR(5), NOT NULL) : Devise monétaire ('FCFA', 'EUR', 'USD').
+*   **tarif_transport** (DECIMAL(12,2), NULL) : Tarif indicatif convenu pour la course.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise indicative ('FCFA', 'EUR', 'USD').
 *   **statut_transport** (VARCHAR(30), NOT NULL) : État ('En attente d\'offre', 'Affecté', 'En transit', 'Livré', 'Annulé').
 *   **temperature_iot_moyenne** (DECIMAL(4,2), NULL) : Donnée globale agrégée du capteur.
 
 -------------------------------------------------------------------------------
-11. Table : CANDIDATURE_TRANSPORT (Table associative N:N entre Trajet et Véhicule)
+10. Table : CANDIDATURE_TRANSPORT (Table associative N:N entre Trajet et Véhicule)
 -------------------------------------------------------------------------------
 *Matérialise l'OP-09 : la soumission de disponibilité d'un véhicule pour un trajet.*
 *   **id_trajet** (UUID, PK, FK -> TRAJET_TRANSPORT.id_trajet)
 *   **id_vehicule** (UUID, PK, FK -> VEHICULE.id_vehicule)
-*   **tarif_propose** (DECIMAL(12,2), NOT NULL) : Prix formulé par le transporteur pour le trajet.
-*   **devise** (VARCHAR(5), NOT NULL) : Devise de la proposition ('FCFA', 'EUR', 'USD').
+*   **tarif_propose** (DECIMAL(12,2), NOT NULL) : Tarif indicatif formulé par le transporteur pour le trajet.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise indicative de la proposition ('FCFA', 'EUR', 'USD').
 *   **date_soumission** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 *   **statut_candidature** (VARCHAR(20), NOT NULL) : État de la proposition ('En attente', 'Acceptée', 'Refusée').
 
 -------------------------------------------------------------------------------
-12. Table : ENTREPOT
+11. Table : ENTREPOT
 -------------------------------------------------------------------------------
 *   **id_entrepot** (UUID, PK) : Identifiant unique de l'entrepôt.
 *   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Clé étrangère vers le Magasinier gestionnaire (NOT NULL).
@@ -181,7 +169,7 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **localisation_longitude** (DECIMAL(9,6), NOT NULL)
 
 -------------------------------------------------------------------------------
-13. Table : STOCKER (Table associative N:N entre Entrepot et Lot)
+12. Table : STOCKER (Table associative N:N entre Entrepot et Lot)
 -------------------------------------------------------------------------------
 *   **id_entrepot** (UUID, PK, FK -> ENTREPOT.id_entrepot)
 *   **id_lot** (UUID, PK, FK -> LOT_PRODUIT.id_lot)
@@ -190,19 +178,7 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **date_sortie** (DATE, NULL) : Retrait du lot.
 
 -------------------------------------------------------------------------------
-14. Table : ASSURANCE
--------------------------------------------------------------------------------
-*   **id_assurance** (UUID, PK) : Identifiant de la police d'assurance.
-*   **id_lot** (UUID, UNIQUE, FK -> LOT_PRODUIT.id_lot) : Clé étrangère unique (1:1 entre Lot et Assurance).
-*   **id_utilisateur_assureur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'assureur partenaire (NOT NULL).
-*   **type_police** (VARCHAR(100), NOT NULL) : Risques couverts ('Rupture chaîne du froid', 'Intempéries', 'Inondation parcelles').
-*   **montant_couverture** (DECIMAL(12,2), NOT NULL) : Capital maximal garanti.
-*   **statut_contrat** (VARCHAR(30), NOT NULL) : État ('Actif', 'Réclamé', 'Indemnisé', 'Expiré').
-*   **date_debut** (DATE, NOT NULL)
-*   **date_fin** (DATE, NOT NULL)
-
--------------------------------------------------------------------------------
-15. Table : ARTICLE_BLOG
+13. Table : ARTICLE_BLOG
 -------------------------------------------------------------------------------
 *Articles rédigés par les experts agronomes consultables par les autres acteurs.*
 *   **id_article** (UUID, PK) : Identifiant de l'article.
@@ -213,19 +189,18 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **date_publication** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 
 -------------------------------------------------------------------------------
-16. Table : TELE_CONSULTATION
+14. Table : TELE_CONSULTATION
 -------------------------------------------------------------------------------
-*Mise en relation directe entre Agriculteurs et Experts Agronomes.*
+*Mise en relation directe entre Agriculteurs et Experts Agronomes (sans facturation sur AGP).*
 *   **id_consultation** (UUID, PK) : Identifiant de la séance.
 *   **id_utilisateur_agriculteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'agriculteur demandeur (NOT NULL).
 *   **id_utilisateur_expert** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'expert consulté (NOT NULL).
 *   **date_heure_prevue** (TIMESTAMP, NOT NULL) : Date de la consultation.
 *   **lien_visioconference** (VARCHAR(255), NULL) : URL de la salle virtuelle sécurisée.
 *   **statut_consultation** (VARCHAR(30), NOT NULL) : État ('Planifiée', 'Confirmée', 'Terminée', 'Annulée').
-*   **tarif_consultation** (DECIMAL(10,2), NOT NULL) : Honoraires négociés hors-ligne.
 
 -------------------------------------------------------------------------------
-17. Table : EVALUATION_UTILISATEUR
+15. Table : EVALUATION_UTILISATEUR
 -------------------------------------------------------------------------------
 *Système de notation sur 5 étoiles pour les producteurs, grossistes, détaillants, transporteurs et experts.*
 *   **id_evaluation_utilisateur** (UUID, PK) : Identifiant unique de la note.
@@ -237,7 +212,7 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **date_evaluation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 
 -------------------------------------------------------------------------------
-18. Table : EVALUATION_ARTICLE
+16. Table : EVALUATION_ARTICLE
 -------------------------------------------------------------------------------
 *Système de notation sur 5 étoiles pour les articles de blog des experts.*
 *   **id_evaluation_article** (UUID, PK) : Identifiant unique de la note.
@@ -248,20 +223,20 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **date_evaluation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 
 -------------------------------------------------------------------------------
-19. Table : BID
+17. Table : BID
 -------------------------------------------------------------------------------
-*Système de négociation d'offres de prix/quantité sur un lot produit.*
+*Système de négociation d'offres de prix indicatif/quantité sur un lot produit.*
 *   **id_bid** (UUID, PK) : Identifiant unique de la proposition commerciale.
 *   **id_lot** (UUID, FK -> LOT_PRODUIT.id_lot) : Le produit convoité (NOT NULL).
 *   **id_acheteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'acteur qui fait l'offre (NOT NULL).
 *   **quantite_proposee** (DECIMAL(12,2), NOT NULL) : Volume demandé (CHECK (quantite_proposee > 0)).
-*   **prix_unitaire_propose** (DECIMAL(12,2), NOT NULL) : Tarif unitaire proposé (CHECK (prix_unitaire_propose > 0)).
-*   **devise** (VARCHAR(5), NOT NULL) : Devise de négociation ('FCFA', 'EUR', 'USD').
+*   **prix_unitaire_propose** (DECIMAL(12,2), NOT NULL) : Prix unitaire indicatif proposé (CHECK (prix_unitaire_propose > 0)).
+*   **devise** (VARCHAR(5), NOT NULL) : Devise indicative de négociation ('FCFA', 'EUR', 'USD').
 *   **statut_bid** (VARCHAR(20), NOT NULL) : État de l'enchère ('En attente', 'Accepte', 'Refuse', 'Expire').
 *   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 
 -------------------------------------------------------------------------------
-20. Table : MESSAGE_TCHAT
+18. Table : MESSAGE_TCHAT
 -------------------------------------------------------------------------------
 *Fil de discussion contextuel fermé associé à une offre de négociation spécifique.*
 *   **id_message** (UUID, PK) : Identifiant unique du message.
@@ -271,7 +246,7 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **date_envoi** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
 
 -------------------------------------------------------------------------------
-21. Table : PHOTO_PRODUIT
+19. Table : PHOTO_PRODUIT
 -------------------------------------------------------------------------------
 *Stocke les images de présentation associées aux lots de récolte/vente.*
 *   **id_photo** (UUID, PK) : Identifiant de la photo.
@@ -284,9 +259,9 @@ III. RATIONALITÉ ET INTÉGRITÉ LOGIQUE (CLÉS & INDEX)
 ===============================================================================
 
 1. **Intégrité Référentielle** : Les contraintes `FOREIGN KEY` bloquent l'incohérence des données (par exemple, on ne peut pas lier un véhicule à un utilisateur inexistant).
-2. **Double Signature & Match Registry** : 
-   - La contrainte `UNIQUE` sur `id_commande` dans la table `TRANSACTION` garantit une unique transaction par commande.
-   - La table `CANDIDATURE_TRANSPORT` permet une saine concurrence avec plusieurs propositions de prix pour un même trajet, résolvant le problème de matching logistique B2B en temps réel.
+2. **Matching Logistique & Neutralité Financière** : 
+   - La table `CANDIDATURE_TRANSPORT` permet une saine concurrence avec plusieurs propositions de tarifs indicatifs pour un même trajet, résolvant le problème de matching logistique B2B en temps réel.
+   - L'absence délibérée de tables financières (`TRANSACTION`, `ASSURANCE`, portefeuille) garantit qu'AgriPartners reste un pur outil de mise en relation et d'information.
 3. **Optimisation des Index recommandés (Database Layer)** :
    - Index sur `UTILISATEUR(email)` et `UTILISATEUR(telephone)` pour l'authentification.
    - Index sur `LOT_PRODUIT(statut_lot)` et `VEHICULE(disponible)` pour les requêtes dynamiques de la marketplace.

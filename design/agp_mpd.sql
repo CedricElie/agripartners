@@ -6,8 +6,9 @@
 -- Ce script SQL génère l'intégralité du schéma physique de la base de données.
 -- Il intègre :
 --  - Les extensions requises (UUID et Fonctions Cryptographiques).
---  - Les 20 tables avec leurs clés (PK/FK), contraintes d'intégrité (CHECK).
---  - La suppression de la boucle redondante sur la table ASSURANCE (conforme 3NF).
+--  - Les 19 tables avec leurs clés (PK/FK) et contraintes d'intégrité (CHECK).
+--  - Neutralité financière (ROG-04) : aucun portefeuille, aucune table de paiement
+--    (transaction) ni d'assurance — plateforme pure d'information et de matching.
 --  - L'implémentation du Chaînage de Hash Local (PostgreSQL triggers).
 --  - L'optimisation des index pour les requêtes à forte fréquence.
 -- =============================================================================
@@ -53,13 +54,11 @@ CREATE TABLE utilisateur (
     type_acteur VARCHAR(30) NOT NULL,
     statut_compte VARCHAR(20) NOT NULL DEFAULT 'Incomplet',
     localite VARCHAR(100) NULL,
-    solde_portefeuille DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     localisation_latitude DECIMAL(9,6) NULL,
     localisation_longitude DECIMAL(9,6) NULL,
     date_inscription TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_type_acteur CHECK (type_acteur IN ('Agriculteur', 'Grossiste', 'Détaillant', 'Transporteur', 'Magasinier', 'Expert')),
-    CONSTRAINT chk_statut_compte CHECK (statut_compte IN ('Incomplet', 'Complet')),
-    CONSTRAINT chk_solde_portefeuille CHECK (solde_portefeuille >= 0.00)
+    CONSTRAINT chk_statut_compte CHECK (statut_compte IN ('Incomplet', 'Complet'))
 );
 
 -- =============================================================================
@@ -129,7 +128,7 @@ CREATE TABLE lot_produit (
 );
 
 -- =============================================================================
--- 21. Table : PHOTO_PRODUIT
+-- 6. Table : PHOTO_PRODUIT
 -- =============================================================================
 CREATE TABLE photo_produit (
     id_photo UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -139,7 +138,7 @@ CREATE TABLE photo_produit (
 );
 
 -- =============================================================================
--- 6. Table : CERTIFICAT (Chaînage de Hash Local pour l'anti-falsification)
+-- 7. Table : CERTIFICAT (Chaînage de Hash Local pour l'anti-falsification)
 -- =============================================================================
 CREATE TABLE certificat (
     id_certificat UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -154,48 +153,31 @@ CREATE TABLE certificat (
 );
 
 -- =============================================================================
--- 7. Table : COMMANDE
+-- 8. Table : COMMANDE (Accord de mise en relation & réservation, sans paiement)
 -- =============================================================================
 CREATE TABLE commande (
     id_commande UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
     date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     statut_commande VARCHAR(30) NOT NULL DEFAULT 'Initiée',
-    montant_total DECIMAL(12,2) NOT NULL,
+    montant_total DECIMAL(12,2) NOT NULL, -- Estimation indicative convenue (règlement hors-plateforme)
     devise VARCHAR(5) NOT NULL,
-    CONSTRAINT chk_statut_commande CHECK (statut_commande IN ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'En litige', 'Clôturée')),
+    CONSTRAINT chk_statut_commande CHECK (statut_commande IN ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'Incident', 'Clôturée', 'Annulée')),
     CONSTRAINT chk_montant_total CHECK (montant_total >= 0.00),
     CONSTRAINT chk_devise_commande CHECK (devise IN ('FCFA', 'EUR', 'USD'))
 );
 
 -- =============================================================================
--- 8. Table : COMPOSER (Table associative N:N Commande <-> Lot)
+-- 9. Table : COMPOSER (Table associative N:N Commande <-> Lot)
 -- =============================================================================
 CREATE TABLE composer (
     id_commande UUID REFERENCES commande(id_commande) ON DELETE CASCADE,
     id_lot UUID REFERENCES lot_produit(id_lot) ON DELETE RESTRICT,
     quantite_commandee DECIMAL(12,2) NOT NULL,
-    prix_unitaire_facture DECIMAL(12,2) NOT NULL,
+    prix_unitaire_convenu DECIMAL(12,2) NOT NULL,
     PRIMARY KEY (id_commande, id_lot),
     CONSTRAINT chk_quantite_commandee CHECK (quantite_commandee > 0.00),
-    CONSTRAINT chk_prix_unitaire_facture CHECK (prix_unitaire_facture > 0.00)
-);
-
--- =============================================================================
--- 9. Table : TRANSACTION
--- =============================================================================
-CREATE TABLE transaction (
-    id_transaction UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    id_commande UUID UNIQUE NOT NULL REFERENCES commande(id_commande) ON DELETE CASCADE,
-    mode_paiement VARCHAR(50) NOT NULL,
-    montant_declare DECIMAL(12,2) NOT NULL,
-    devise VARCHAR(5) NOT NULL,
-    statut_confirmation VARCHAR(40) NOT NULL DEFAULT 'En attente',
-    date_declaration TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    date_confirmation_effective TIMESTAMP NULL,
-    CONSTRAINT chk_montant_declare CHECK (montant_declare > 0.00),
-    CONSTRAINT chk_devise_transaction CHECK (devise IN ('FCFA', 'EUR', 'USD')),
-    CONSTRAINT chk_statut_confirmation CHECK (statut_confirmation IN ('En attente', 'Confirmé par le vendeur', 'Confirmé par l''acheteur', 'Doublement confirmé', 'En litige'))
+    CONSTRAINT chk_prix_unitaire_convenu CHECK (prix_unitaire_convenu > 0.00)
 );
 
 -- =============================================================================
@@ -264,24 +246,7 @@ CREATE TABLE stocker (
 );
 
 -- =============================================================================
--- 14. Table : ASSURANCE (Version 3NF - Sans clé agriculteur redondante)
--- =============================================================================
-CREATE TABLE assurance (
-    id_assurance UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    id_lot UUID UNIQUE NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
-    id_utilisateur_assureur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
-    type_police VARCHAR(100) NOT NULL,
-    montant_couverture DECIMAL(12,2) NOT NULL,
-    statut_contrat VARCHAR(30) NOT NULL DEFAULT 'Actif',
-    date_debut DATE NOT NULL,
-    date_fin DATE NOT NULL,
-    CONSTRAINT chk_montant_couverture CHECK (montant_couverture > 0.00),
-    CONSTRAINT chk_statut_contrat CHECK (statut_contrat IN ('Actif', 'Réclamé', 'Indemnisé', 'Expiré')),
-    CONSTRAINT chk_dates CHECK (date_debut < date_fin)
-);
-
--- =============================================================================
--- 15. Table : ARTICLE_BLOG
+-- 14. Table : ARTICLE_BLOG
 -- =============================================================================
 CREATE TABLE article_blog (
     id_article UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -294,7 +259,7 @@ CREATE TABLE article_blog (
 );
 
 -- =============================================================================
--- 16. Table : TELE_CONSULTATION
+-- 15. Table : TELE_CONSULTATION (Mise en relation sans facturation sur AGP)
 -- =============================================================================
 CREATE TABLE tele_consultation (
     id_consultation UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -303,13 +268,11 @@ CREATE TABLE tele_consultation (
     date_heure_prevue TIMESTAMP NOT NULL,
     lien_visioconference VARCHAR(255) NULL,
     statut_consultation VARCHAR(30) NOT NULL DEFAULT 'Planifiée',
-    tarif_consultation DECIMAL(10,2) NOT NULL,
-    CONSTRAINT chk_statut_consultation CHECK (statut_consultation IN ('Planifiée', 'Confirmée', 'Terminée', 'Annulée')),
-    CONSTRAINT chk_tarif_consultation CHECK (tarif_consultation >= 0.00)
+    CONSTRAINT chk_statut_consultation CHECK (statut_consultation IN ('Planifiée', 'Confirmée', 'Terminée', 'Annulée'))
 );
 
 -- =============================================================================
--- 17. Table : EVALUATION_UTILISATEUR
+-- 16. Table : EVALUATION_UTILISATEUR
 -- =============================================================================
 CREATE TABLE evaluation_utilisateur (
     id_evaluation_utilisateur UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -323,7 +286,7 @@ CREATE TABLE evaluation_utilisateur (
 );
 
 -- =============================================================================
--- 18. Table : EVALUATION_ARTICLE
+-- 17. Table : EVALUATION_ARTICLE
 -- =============================================================================
 CREATE TABLE evaluation_article (
     id_evaluation_article UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -336,7 +299,7 @@ CREATE TABLE evaluation_article (
 );
 
 -- =============================================================================
--- 19. Table : BID (Système de négociation dynamique)
+-- 18. Table : BID (Système de négociation dynamique)
 -- =============================================================================
 CREATE TABLE bid (
     id_bid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -354,7 +317,7 @@ CREATE TABLE bid (
 );
 
 -- =============================================================================
--- 20. Table : MESSAGE_TCHAT (Messagerie contextuelle fermée)
+-- 19. Table : MESSAGE_TCHAT (Messagerie contextuelle fermée)
 -- =============================================================================
 CREATE TABLE message_tchat (
     id_message UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -509,7 +472,7 @@ BEGIN
     RETURNING id_commande INTO v_id_commande;
     
     -- Ajout dans la table de composition
-    INSERT INTO composer (id_commande, id_lot, quantite_commandee, prix_unitaire_facture)
+    INSERT INTO composer (id_commande, id_lot, quantite_commandee, prix_unitaire_convenu)
     VALUES (v_id_commande, v_id_lot, v_quantite_proposee, v_prix_unitaire);
     
     -- 7. EXPIRATION EN CASCADE (Anti-survente) : Expiration de tous les autres bids en attente 

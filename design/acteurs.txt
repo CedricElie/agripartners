@@ -6,8 +6,16 @@
 
 Ce document recense tous les acteurs d'AgriPartners et détaille l'ensemble des 
 services à forte valeur ajoutée. Rédigé initialement en 2013, il a été entièrement 
-actualisé en 2026 pour intégrer les innovations de l'AgTech, de la FinTech, de la 
-cartographie dynamique (OSM), de la traçabilité cryptographique locale et de l'intelligence artificielle.
+actualisé en 2026 pour intégrer les innovations de l'AgTech, de la cartographie 
+dynamique (OSM), de la traçabilité cryptographique locale et de l'intelligence 
+artificielle.
+
+PRINCIPE DIRECTEUR (ZÉRO PAIEMENT / PURE PLATEFORME D'INFORMATION) :
+AgriPartners ne gère aucun fonds, portefeuille électronique, séquestre (escrow),
+crédit, assurance ni paiement en ligne. La plateforme se concentre exclusivement
+sur la mise en relation, l'échange d'informations fiables, la négociation des
+conditions et la coordination logistique ; tout règlement éventuel s'effectue
+librement et directement entre les parties hors-plateforme.
 
 
 ===============================================================================
@@ -17,9 +25,9 @@ AgriPartners n'est pas une simple place de marché linéaire ; c'est un écosyst
 
 Chaque acteur, loin d'être un simple participant passif, agit comme un nœud de réseau intelligent qui :
 1. Génère et publie des données structurées spécifiques à son activité (alertes épidémiologiques, rapports de qualité, disponibilités de stockage, tarifs, diagnostics sols, catalogues, besoins).
-2. Consomme et exploite les données émises par les autres maillons pour optimiser ses choix, réduire ses risques et exécuter ses transactions.
+2. Consomme et exploite les données émises par les autres maillons pour optimiser ses choix, réduire ses risques et conclure ses accords d'approvisionnement.
 
-Ce modèle d'échange de données direct élimine les asymétries d'information, abaisse les coûts logistiques et de transaction, et assure une transparence et une confiance totales de bout en bout de la chaîne de valeur.
+Ce modèle d'échange de données direct élimine les asymétries d'information, abaisse les coûts logistiques et de recherche de partenaires, et assure une transparence et une confiance totales de bout en bout de la chaîne de valeur.
 
 ===============================================================================
 I. LES ACTEURS DE LA CHAÎNE DE VALEUR (CŒUR DE CIBLE)
@@ -42,10 +50,9 @@ L'Agriculteur (ou Coopérative) > Le Transporteur > Le Magasinier (Stockage) / L
     - [Commercialisation] Mise en relation directe avec les acheteurs potentiels.
 * Innovations 2026 à forte valeur ajoutée :
     - [IA] **Copilote Agronomique Vocal/Texte** : Une IA multilingue (incluant langues locales) analysant des photos de cultures malades pour diagnostiquer instantanément les maladies et suggérer des traitements écologiques.
-    - [FinTech] **Micro-assurance & Crédit Intrants instantanés** : Accès à des micro-prêts basés sur l'historique des ventes de l'application, et souscription à des assurances récolte indexées sur la météo satellite (indemnisation automatique en cas de sécheresse/inondation).
     - [IoT] **Tableau de bord de précision connecté** : Intégration de capteurs de sol IoT low-cost (humidité, NPK) pour optimiser l'irrigation et l'usage des engrais.
-    - [Social B2B] **Achat Groupé d'Intrants** : Outil permettant aux agriculteurs d'une même zone de regrouper leurs commandes de semences et d'engrais pour négocier des tarifs de gros auprès des boutiques agricoles.
-    - [Commercialisation] **Option Vente au Détail** : Possibilité de cocher une case "vente au détail" lors de la publication d'un lot. Si cochée, le lot est visible et ouvert aux commandes/bids des consommateurs finaux.
+    - [Social B2B] **Regroupement de Demandes d'Intrants** : Outil permettant aux agriculteurs d'une même zone d'agréger leurs besoins en semences et engrais pour solliciter des devis groupés auprès des boutiques agricoles.
+    - [Commercialisation] **Option Vente au Détail** : Possibilité de cocher une case "vente au détail" lors de la publication d'un lot. Si cochée, le lot est visible et ouvert aux demandes/offres des consommateurs finaux.
 
 
 2. LE TRANSPORTEUR (Transporter)
@@ -54,9 +61,8 @@ L'Agriculteur (ou Coopérative) > Le Transporteur > Le Magasinier (Stockage) / L
 * Services AgriPartners d'origine (2013) :
     - [Opportunités] Mise en relation avec des clients ayant des besoins de transport.
 * Innovations 2026 à forte valeur ajoutée :
-    - [Cartographie/Routing] **Algorithme d'optimisation de tournée (Uber-like)** : Calcul automatique du trajet optimal pour collecter les produits chez plusieurs agriculteurs voisins afin de maximiser le taux de remplissage du camion et réduire les trajets à vide.
-    - [FinTech] **Avance sur carburant numérique** : Possibilité d'obtenir un micro-crédit instantané pour le carburant dès qu'une course est acceptée, remboursé automatiquement lors du paiement de la livraison par l'acheteur.
-    - [IoT] **Suivi de la Chaîne du Froid** : Intégration de capteurs de température IoT dans les camions frigorifiques, permettant aux acheteurs de vérifier la qualité de conservation en temps réel sur la carte.
+    - [Cartographie/Routing] **Algorithme d'optimisation de tournée** : Calcul automatique du trajet optimal pour collecter les produits chez plusieurs agriculteurs voisins afin de maximiser le taux de remplissage du camion et réduire les trajets à vide.
+    - [IoT] **Suivi de la Chaîne du Froid** : Intégration de capteurs de température IoT dans les camions frigorifiques, permettant aux acheteurs et producteurs de vérifier la qualité de conservation en temps réel sur la carte.
 
 3. LE MAGASINIER / ENTREPOSITEUR (Warehouser)
 ---------------------------------------------
@@ -66,44 +72,43 @@ L'Agriculteur (ou Coopérative) > Le Transporteur > Le Magasinier (Stockage) / L
     - [Mise en relation] Connexion directe avec les agriculteurs et les transporteurs.
 * Innovations 2026 à forte valeur ajoutée :
     - [SaaS Logistique] **WMS Light intelligent (Warehouse Management)** : Système simplifié de gestion des stocks alertant automatiquement sur les dates de péremption, la rotation des stocks et le taux d'humidité des cellules de stockage via capteurs connectés.
-    - [FinTech] **Système de récépissé d'entrepôt numérique (WRS)** : Émission de reçus numériques sécurisés pour les stocks déposés par les agriculteurs. Ces reçus peuvent servir de garantie (collatéral) auprès des institutions financières pour l'obtention de crédits.
+    - [Traçabilité] **Récépissé d'Entrepôt Numérique (Preuve de Stock)** : Émission d'attestations numériques horodatées confirmant le volume et l'état des lots déposés en entrepôt pour faciliter la transparence avec les acheteurs.
     - [Matchmaking] **Alerte Flux Automatique** : L'IA suggère des transporteurs et des acheteurs lorsque le magasin approche de sa saturation ou lorsque les produits stockés entrent dans leur phase optimale de commercialisation.
 
 4. LE GROSSISTE (Gross Seller)
 ------------------------------
 * Description : Intermédiaire commercial achetant en grandes quantités et revendant aux détaillants.
 * Services AgriPartners d'origine (2013) :
-    - [Approvisionnement] Connexion directe avec les agriculteurs locaux pour l'achat de produits frais.
+    - [Approvisionnement] Connexion directe avec les agriculteurs locaux pour l'approvisionnement en produits frais.
     - [Logistique] Accès aux transporteurs.
-    - [Données Marché] Informations basiques sur les prix.
+    - [Données Marché] Informations sur les prix indicatifs du marché.
 * Innovations 2026 à forte valeur ajoutée :
-    - [IA Prédictive] **Predictive Price Engine** : Algorithme prédisant les fluctuations de prix à 15 jours d'après la météo, les volumes de récolte déclarés sur l'app, et les tendances historiques.
-    - [FinTech / Juridique] **Smart Contracts d'approvisionnement** : Possibilité de passer des contrats d'achat à l'avance avec les coopératives agricoles, avec versement d'un acompte automatique sécurisé sur un compte de garantie (escrow) débloqué par étapes de validation de récolte.
-    - [Traçabilité / RSE] **Passeport Digital du Produit** : Génération d'une fiche de traçabilité certifiée (origine, date de récolte, emprunte carbone du transport) valorisable auprès de ses clients détaillants.
+    - [IA Prédictive] **Predictive Price Engine** : Algorithme analysant les tendances de prix indicatifs à 15 jours d'après la météo, les volumes de récolte déclarés sur l'app, et les tendances historiques.
+    - [Planification B2B] **Accords d'Approvisionnement à Terme** : Outil de planification permettant d'établir des engagements de volumes et calendriers de livraison avec les coopératives agricoles (sans gestion financière sur la plateforme).
+    - [Traçabilité / RSE] **Passeport Digital du Produit** : Génération d'une fiche de traçabilité certifiée (origine, date de récolte, empreinte carbone du transport) valorisable auprès de ses clients détaillants.
 
 5. LE DÉTAILLANT (Retailer)
 ---------------------------
 * Description : Commerçant vendant directement au public (marchés locaux, boutiques).
 * Services AgriPartners d'origine (2013) :
-    - [Approvisionnement] Connexion aux grossistes et comparaison des offres qualité/prix.
+    - [Approvisionnement] Connexion aux grossistes et comparaison des offres qualité/prix indicatif.
     - [Logistique] Accès aux transporteurs.
     - [Visibilité] Exposition numérique de ses produits.
 * Innovations 2026 à forte valeur ajoutée :
-    - [FinTech] **Crédit de roulement quotidien** : Possibilité d'emprunter de petites sommes le matin (via Mobile Money) pour acheter les stocks frais chez les grossistes, avec remboursement le soir même après les ventes de the journée.
-    - [E-commerce local] **Boutique Click-and-Collect de quartier** : Mini-vitrine numérique géolocalisée permettant aux consommateurs du quartier de pré-commander leurs paniers de fruits/légumes frais et de payer en ligne ou à la collecte.
-    - [Social B2B] **Centrale d'achat virtuelle** : Regroupement de commandes entre plusieurs détaillants d'un même quartier pour acheter directement en gros et contourner certains intermédiaires coûteux.
+    - [Visibilité Locale] **Vitrine Click-and-Collect de quartier** : Mini-vitrine numérique géolocalisée permettant aux consommateurs du quartier de consulter les disponibilités et de réserver leurs paniers de fruits/légumes frais avant retrait en boutique.
+    - [Social B2B] **Groupement de Besoins** : Agrégation des demandes entre plusieurs détaillants d'un même quartier pour solliciter directement des lots de gros et réduire les coûts logistiques.
     - [Sourcing Direct] **Notifications de Récolte Directe** : Réception en temps réel des annonces et alertes de produits publiées par les agriculteurs/producteurs de sa région pour s'approvisionner sans intermédiaire.
 
 6. LE CONSOMMATEUR (Consumer)
 -----------------------------
 * Description : Acheteur final pour consommation personnelle.
 * Services AgriPartners d'origine (2013) :
-    - [Transparence] Accès aux prix réels du marché pour éviter la spéculation.
-    - [Achat Direct] Connexion directe avec ses détaillants préférés.
+    - [Transparence] Accès aux prix indicatifs du marché pour limiter la spéculation.
+    - [Mise en Relation] Connexion directe avec ses détaillants préférés.
 * Innovations 2026 à forte valeur ajoutée :
     - [Traçabilité] **Scan QR Code "Origine & Fraîcheur"** : Possibilité de scanner le QR code d'un produit en étalage pour voir sa ferme d'origine, son parcours logistique, et son impact environnemental.
-    - [Abonnement] **Abonnement "Panier de Saison"** : Système de souscription mensuelle automatique pour recevoir des paniers de produits locaux frais, livrés par un transporteur partenaire directement à son domicile ou au point relais du quartier.
-    - [Achat Direct] **Achat en Direct Producteur** : Réception des notifications de récolte des agriculteurs ayant coché l'option "vente au détail", permettant de commander ou de placer un bid en direct.
+    - [Planification] **Demande Récurrente "Panier de Saison"** : Outil permettant d'exprimer un besoin régulier de paniers locaux frais auprès de producteurs ou détaillants de quartier (retrait ou livraison convenus directement).
+    - [Mise en Relation Directe] **Accès Direct Producteur** : Réception des notifications de récolte des agriculteurs ayant coché l'option "vente au détail", permettant de réserver ou de soumettre une offre en direct.
 
 7. LE TRANSFORMATEUR / L'AGRO-INDUSTRIE (Processor) -- [NOUVEAU ACTEUR 2026]
 ----------------------------------------------------------------------------
@@ -122,7 +127,7 @@ L'Agriculteur (ou Coopérative) > Le Transporteur > Le Magasinier (Stockage) / L
 * Services offerts par AgriPartners en 2026 :
     - [Coop Admin Console] **Console de gestion de coopérative** : Suivi des parcelles des membres, des volumes prévisionnels de récolte, et des stocks centralisés.
     - [Mutualisation logistique] **Planification des transports groupés** : Outil permettant de regrouper les récoltes de 50 petits producteurs pour commander un seul grand camion, réduisant drastiquement les frais logistiques individuels.
-    - [Fintech Collective] **Dispatch de paiement Mobile Money** : Encaissement des ventes en gros sur le compte de la coopérative, puis répartition automatique et instantanée des gains sur les comptes Mobile Money des agriculteurs membres au prorata de leurs apports.
+    - [Transparence Collective] **Suivi des Apports par Membre** : Registre opérationnel des volumes apportés par chaque agriculteur membre au sein d'un lot collectif (suivi purement quantitatif et informatif, sans gestion ni répartition de fonds).
 
 
 ===============================================================================
@@ -136,18 +141,18 @@ II. LES FACILITATEURS DE L'ÉCOSYSTÈME (ENABLERS)
     - [Encadrement] Plateforme de tutorat et publication de guides pratiques.
 * Innovations 2026 à forte valeur ajoutée :
     - [Blog Expertise] **Rédaction d'articles et de guides** : Possibilité de rédiger et de publier des articles techniques, des analyses de marché ou des guides de culture directement sur le blog de la plateforme, pour éduquer les acteurs et asseoir sa notoriété.
-    - [Télémédecine des Plantes] **Télé-Consultation Agricole Premium & Conseil** : Possibilité de réaliser des séances de conseil personnalisées à distance (visioconférence ou chat) à la demande des agriculteurs ou coopératives, facturées en direct via la plateforme (escrow).
+    - [Télémédecine des Plantes] **Télé-Consultation Agricole & Conseil** : Possibilité de planifier des séances de conseil personnalisées à distance (visioconférence ou chat) à la demande des agriculteurs ou coopératives (mise en relation uniquement, sans facturation ni paiement via la plateforme).
     - [Big Data] **Dashboard d'alerte épidémiologique** : Accès à des cartes de chaleur montrant la progression de maladies des plantes dans leur région de couverture pour agir de manière préventive.
 
 10. LA BOUTIQUE AGRICOLE (Agricultural Shop)
 -------------------------------------------
 * Description : Fournisseur d'intrants et matériels agricoles.
 * Services AgriPartners d'origine (2013) :
-    - [E-commerce] Vitrine en ligne pour vendre ses intrants.
+    - [Catalogue] Vitrine numérique géolocalisée présentant les intrants disponibles et leurs prix indicatifs.
     - [Visibilité] Géolocalisation de la boutique.
 * Innovations 2026 à forte valeur ajoutée :
-    - [Logistique] **Livraison intégrée "Dernier Kilomètre"** : Partenariat automatisé avec les transporteurs de la plateforme pour assurer la livraison de produits lourds (engrais, tracteurs) directement dans les fermes.
-    - [Fidélisation] **Abonnement Intrants Programmé** : Outil permettant aux boutiques de proposer des formules d'abonnements saisonniers aux agriculteurs (semences + engrais adaptés livrés pile au moment des semailles).
+    - [Logistique] **Mise en Relation Livraison "Dernier Kilomètre"** : Coordination avec les transporteurs de la plateforme pour acheminer les intrants lourds (engrais, matériels) vers les exploitations.
+    - [Planification] **Calendrier Saisonnier d'Intrants** : Outil permettant aux boutiques de publier des plans d'approvisionnement saisonniers (semences + engrais adaptés aux périodes de semailles) auxquels les agriculteurs peuvent manifester leur intérêt.
 
 11. L'ENTHOUSIASTE / NOUVEAU PROMETTEUR (Enthusiast)
 ---------------------------------------------------
@@ -155,7 +160,7 @@ II. LES FACILITATEURS DE L'ÉCOSYSTÈME (ENABLERS)
 * Services AgriPartners d'origine (2013) :
     - [Accompagnement] Accès aux formations et données de marché.
 * Innovations 2026 à forte valeur ajoutée :
-    - [IA] **Générateur de Business Plan Agricole** : Outil basé sur l'IA où l'utilisateur saisit sa région, sa surface et son capital de départ, et obtient un plan de culture optimisé, des prévisions de rendement, un prévisionnel financier et des contacts d'ingénieurs locaux.
+    - [IA] **Assistant de Planification Agricole** : Outil basé sur l'IA où l'utilisateur saisit sa région et sa surface, et obtient un plan de culture optimisé, des prévisions de rendement agronomique, des repères de marché et des contacts d'ingénieurs locaux.
 
 12. LE VENDEUR / LOUEUR DE BIENS FONCIERS (Land & Property Seller)
 ------------------------------------------------------------------
@@ -163,25 +168,17 @@ II. LES FACILITATEURS DE L'ÉCOSYSTÈME (ENABLERS)
 * Services AgriPartners d'origine (2013) :
     - [Marché Foncier] Publication d'annonces de vente/location.
 * Innovations 2026 à forte valeur ajoutée :
-    - [Transparence Foncère] **Rapport d'aptitude des sols** : Possibilité d'intégrer aux annonces des rapports de diagnostic du sol (historique de culture, pH, accès à l'eau, cartographie satellite de la parcelle) pour rassurer et attirer de meilleurs acheteurs.
+    - [Transparence Foncère] **Rapport d'aptitude des sols** : Possibilité d'intégrer aux annonces des rapports de diagnostic du sol (historique de culture, pH, accès à l'eau, cartographie satellite de la parcelle) pour rassurer et attirer de meilleurs porteurs de projet.
 
-13. LES INSTITUTIONS FINANCIÈRES & ASSUREURS (Financial & Insurance) -- [NOUVEAU ACTEUR 2026]
----------------------------------------------------------------------------------------------
-* Description : Banques, institutions de microfinance (IMF) et assureurs agréés.
-* Services offerts par AgriPartners en 2026 :
-    - [Scoring de solvabilité] **Moteur d'évaluation Agri-Score** : Accès à un profil de risque consolidé des agriculteurs et des coopératives (historique de rendement, régularité des ventes, notations de livraison) pour l'attribution sécurisée de prêts d'équipement.
-    - [Canal de distribution direct] **Marketplace d'offres financières** : Vente directe de micro-crédits d'intrants ou de polices d'assurance récolte indexées sur la météo (paramétriques) directement dans le tunnel d'achat des agriculteurs.
-    - [Suivi du collatéral] **Moniteur de stocks garantis** : Suivi en temps réel des stocks sous douane/magasinage servant de garantie financière (Warehouse Receipt) pour les prêts accordés.
-
-14. LE LOUEUR DE MATÉRIEL & SERVICES MÉCANISÉS (Machinery Provider) -- [NOUVEAU ACTEUR 2026]
+13. LE LOUEUR DE MATÉRIEL & SERVICES MÉCANISÉS (Machinery Provider) -- [NOUVEAU ACTEUR 2026]
 --------------------------------------------------------------------------------------------
 * Description : Propriétaire ou coopérative possédant des engins agricoles lourds 
   (tracteurs, moissonneuses, drones) disponibles pour de la prestation de service.
 * Services offerts par AgriPartners en 2026 :
-    - [Uber des champs] **Plateforme de réservation à la demande** : Publication d'offres de location géolocalisées de machines avec opérateur (au tarif horaire ou à l'hectare) avec calendrier de réservation en ligne.
+    - [Mise en Relation] **Annuaire de réservation à la demande** : Publication d'offres géolocalisées de machines avec opérateur (tarif indicatif horaire ou à l'hectare) et calendrier de disponibilité en ligne.
     - [Optimisation de flotte] **Planification géographique des chantiers** : Regroupement automatique des demandes de labour ou récolte dans la même zone géographique pour minimiser les déplacements de l'engin agricole d'un champ à un autre.
 
-15. L'INSPECTEUR DE QUALITÉ & CERTIFICATEUR (Quality Inspector) -- [NOUVEAU ACTEUR 2026]
+14. L'INSPECTEUR DE QUALITÉ & CERTIFICATEUR (Quality Inspector) -- [NOUVEAU ACTEUR 2026]
 ---------------------------------------------------------------------------------------
 * Description : Agent agréé indépendant ou laboratoire réalisant des contrôles de 
   qualité, d'humidité ou de conformité des récoltes.
