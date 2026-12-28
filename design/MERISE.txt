@@ -18,7 +18,7 @@ soucier des contraintes humaines ou techniques.
     *   *Fichier Projet :* **[design/agp_mcd.txt](design/agp_mcd.txt)**
 
 -   **Côté Traitements : Le MCT (Modèle Conceptuel des Traitements)**
-    *   *But :* Modéliser le comportement événementiel de la plateforme (16 Opérations).
+    *   *But :* Modéliser le comportement événementiel de la plateforme (24 Opérations incluant Marketplace, Logistique, Traçabilité et Réseau B2B).
     *   *Fichier Projet :* **[design/agp_mct.txt](design/agp_mct.txt)**
 
 ===============================================================================

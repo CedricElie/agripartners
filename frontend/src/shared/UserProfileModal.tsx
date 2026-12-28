@@ -31,7 +31,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, lots }) => {
     <div className="modal fade" id="userProfileModal" tabIndex={-1} aria-labelledby="userProfileModalLabel" aria-hidden="true">
       <div className="modal-dialog modal-dialog-centered">
         <div className="modal-content border-0 shadow-lg rounded-4">
-          <div className="modal-header text-white" style={{ backgroundColor: '#2c3e50' }}>
+          <div className="modal-header text-white" style={{ backgroundColor: '#1b4332' }}>
             <h5 className="modal-title fw-bold" id="userProfileModalLabel">
               <i className="bi bi-person-badge-fill me-2"></i>
               Profil Utilisateur
@@ -42,7 +42,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, lots }) => {
             <div className="text-center mb-4">
               <div 
                 className="rounded-circle d-inline-flex align-items-center justify-content-center text-white fw-bold shadow-sm" 
-                style={{ width: '80px', height: '80px', backgroundColor: '#34495e', fontSize: '2rem' }}
+                style={{ width: '72px', height: '72px', backgroundColor: '#1f2937', fontSize: '1.75rem' }}
               >
                 {user.prenom?.[0]}{user.nom?.[0]}
               </div>

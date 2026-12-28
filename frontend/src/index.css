@@ -1,106 +1,300 @@
+/* ============================================================================
+   AGRIPARTNERS — UNIFIED 4-COLOR CORPORATE DESIGN SYSTEM
+   Palette:
+     1. Forest Green (Primary Brand): #1B4332 (hover #143326, tint #E9F1EC)
+     2. Charcoal Slate (Text / Dark): #1F2937 (muted #52606D, border #D8DEE4)
+     3. Neutral Surfaces:             #F5F6F4 (canvas), #FFFFFF (cards)
+     4. Muted Earth Amber (Accent):   #A16207 (tint #FBF5E6)
+   Geometry: crisp 5px buttons/inputs, 8px cards/modals, 4px badges.
+   ============================================================================ */
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --agp-brand: #1b4332;
+  --agp-brand-hover: #143326;
+  --agp-brand-soft: #e9f1ec;
+  --agp-ink: #1f2937;
+  --agp-muted: #52606d;
+  --agp-canvas: #f5f6f4;
+  --agp-surface: #ffffff;
+  --agp-border: #d8dee4;
+  --agp-accent: #a16207;
+  --agp-accent-soft: #fbf5e6;
+  --agp-danger: #991b1b;
+  --agp-danger-soft: #fef2f2;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* Bootstrap 5 semantic variable overrides */
+  --bs-primary: #1b4332;
+  --bs-primary-rgb: 27, 67, 50;
+  --bs-success: #1b4332;
+  --bs-success-rgb: 27, 67, 50;
+  --bs-secondary: #475569;
+  --bs-secondary-rgb: 71, 85, 105;
+  --bs-info: #334155;
+  --bs-info-rgb: 51, 65, 85;
+  --bs-warning: #a16207;
+  --bs-warning-rgb: 161, 98, 7;
+  --bs-danger: #991b1b;
+  --bs-danger-rgb: 153, 27, 27;
+  --bs-dark: #1f2937;
+  --bs-dark-rgb: 31, 41, 55;
+  --bs-light: #f5f6f4;
+  --bs-light-rgb: 245, 246, 244;
+  --bs-body-bg: #f5f6f4;
+  --bs-body-color: #1f2937;
+  --bs-border-color: #d8dee4;
+  --bs-border-radius: 6px;
+  --bs-border-radius-sm: 4px;
+  --bs-border-radius-lg: 8px;
+  --bs-border-radius-xl: 8px;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 100%;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+  --bs-font-sans-serif: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 body {
   margin: 0;
+  background-color: var(--agp-canvas) !important;
+  color: var(--agp-ink) !important;
+  font-family: var(--bs-font-sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* ============================================================================
+   CRISP PROFESSIONAL GEOMETRY (Replace hyper-rounded AI pill look)
+   ============================================================================ */
+.btn,
+.btn-sm,
+.btn-lg,
+.btn.rounded-pill,
+.btn.rounded-4,
+.btn.rounded-3 {
+  border-radius: 5px !important;
   font-weight: 500;
-  color: var(--text-h);
+  letter-spacing: -0.01em;
+  box-shadow: none !important;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+.form-control,
+.form-select,
+.input-group-text,
+.form-control.rounded-pill,
+.form-control.rounded-end-pill,
+.input-group-text.rounded-start-pill {
+  border-radius: 5px !important;
+  border-color: var(--agp-border);
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+.input-group > .input-group-text:first-child {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.input-group > .form-control:last-child {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--agp-brand);
+  box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.16);
+}
+
+.card,
+.modal-content,
+.rounded-4 {
+  border-radius: 8px !important;
+}
+
+.card {
+  border: 1px solid var(--agp-border) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+.badge,
+.badge.rounded-pill {
+  border-radius: 4px !important;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Keep small notification counter badges clean and compact */
+.position-absolute.badge {
+  border-radius: 999px !important;
+}
+
+/* ============================================================================
+   UNIFIED 4-COLOR BUTTON & SEMANTIC OVERRIDES
+   ============================================================================ */
+.btn-success,
+.btn-primary {
+  background-color: var(--agp-brand) !important;
+  border-color: var(--agp-brand) !important;
+  color: #ffffff !important;
+}
+
+.btn-success:hover,
+.btn-primary:hover,
+.btn-success:focus,
+.btn-primary:focus {
+  background-color: var(--agp-brand-hover) !important;
+  border-color: var(--agp-brand-hover) !important;
+}
+
+.btn-outline-success,
+.btn-outline-primary {
+  color: var(--agp-brand) !important;
+  border-color: var(--agp-brand) !important;
+  background-color: transparent !important;
+}
+
+.btn-outline-success:hover,
+.btn-outline-primary:hover {
+  background-color: var(--agp-brand) !important;
+  color: #ffffff !important;
+}
+
+.btn-warning {
+  background-color: var(--agp-accent-soft) !important;
+  border-color: #d6c39c !important;
+  color: var(--agp-ink) !important;
+}
+
+.btn-warning:hover {
+  background-color: #f3e8c8 !important;
+  border-color: var(--agp-accent) !important;
+  color: var(--agp-ink) !important;
+}
+
+.btn-outline-warning {
+  color: var(--agp-accent) !important;
+  border-color: #d6c39c !important;
+}
+
+.btn-outline-warning:hover {
+  background-color: var(--agp-accent-soft) !important;
+  border-color: var(--agp-accent) !important;
+  color: var(--agp-ink) !important;
+}
+
+.btn-outline-secondary {
+  color: var(--agp-ink) !important;
+  border-color: var(--agp-border) !important;
+  background-color: #ffffff;
+}
+
+.btn-outline-secondary:hover {
+  background-color: #eef1f4 !important;
+  border-color: #b8c2cc !important;
+  color: var(--agp-ink) !important;
+}
+
+.btn-danger {
+  background-color: var(--agp-danger) !important;
+  border-color: var(--agp-danger) !important;
+}
+
+.btn-outline-danger {
+  color: var(--agp-danger) !important;
+  border-color: #e5b4b4 !important;
+}
+
+.btn-outline-danger:hover {
+  background-color: var(--agp-danger) !important;
+  border-color: var(--agp-danger) !important;
+  color: #ffffff !important;
+}
+
+/* Muted corporate badges */
+.bg-success {
+  background-color: var(--agp-brand) !important;
+}
+
+.bg-primary {
+  background-color: var(--agp-ink) !important;
+}
+
+.bg-warning {
+  background-color: var(--agp-accent-soft) !important;
+  color: var(--agp-accent) !important;
+  border: 1px solid #e6d5a8;
+}
+
+.bg-info {
+  background-color: #edf1f5 !important;
+  color: var(--agp-ink) !important;
+  border: 1px solid var(--agp-border);
+}
+
+.bg-danger {
+  background-color: var(--agp-danger) !important;
+}
+
+.bg-success-subtle {
+  background-color: var(--agp-brand-soft) !important;
+  color: var(--agp-brand) !important;
+}
+
+.text-success {
+  color: var(--agp-brand) !important;
+}
+
+.text-warning {
+  color: var(--agp-accent) !important;
+}
+
+/* Uniform top navbar style */
+.navbar.fixed-top {
+  background-color: var(--agp-brand) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12) !important;
+}
+
+.navbar.fixed-top .text-warning {
+  color: #e8d5a3 !important;
+}
+
+.navbar.fixed-top .btn-warning,
+.navbar.fixed-top .btn-light {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+}
+
+.navbar.fixed-top .btn-warning:hover,
+.navbar.fixed-top .btn-light:hover {
+  background-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+
+.navbar.fixed-top .btn-light .text-success,
+.navbar.fixed-top .btn-warning .text-success {
+  color: #ffffff !important;
+}
+
+.bg-light {
+  background-color: var(--agp-canvas) !important;
+}
+
+.nav-pills .nav-link {
+  border-radius: 5px !important;
+  color: var(--agp-muted);
+  font-weight: 500;
+}
+
+.nav-pills .nav-link.active {
+  background-color: var(--agp-brand) !important;
+  color: #ffffff !important;
+}
+
+.table thead th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }

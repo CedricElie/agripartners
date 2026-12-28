@@ -226,6 +226,42 @@ OP-20 : Validation ou Refus du Bid par le Vendeur
 -   **Phase 3 [A] (Système, Serveur, Temps réel)** :
     Recalcul et mise à jour automatique du compteur `nombre_bids_ouverts` sur le produit.
 
+-------------------------------------------------------------------------------
+OP-21 : Demande, Acceptation ou Blocage de Connexion Partenaire
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur demandeur, Mobile/Bureau, Ponctuel)** :
+    Depuis l'Annuaire B2B ou la fiche d'un acteur, clic sur "Se connecter" avec message d'invitation optionnel.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification d'unicité de la paire d'acteurs et d'absence de blocage, insertion dans `CONNEXION_PARTENAIRE` à l'état `'En attente'` et notification Push/Email au destinataire.
+-   **Phase 3 [S] (Utilisateur destinataire, Mobile/Bureau, Ponctuel)** :
+    Choix de l'action "Accepter", "Refuser" ou "Bloquer".
+-   **Phase 4 [A] (Système, Serveur, Temps réel)** :
+    Mise à jour du statut ; en cas d'acceptation, déverrouillage mutuel des coordonnées (`ROG-01`) et ouverture du fil `MESSAGE_DIRECT` (`ROG-12`).
+
+-------------------------------------------------------------------------------
+OP-22 : Recherche Annuaire B2B & Abonnement Acteur / Coopérative / Filière
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Temps réel)** :
+    Application de filtres (rôle, région, spécialité, note minimale) dans l'Annuaire ou clic sur "Suivre" (acteur, coopérative ou filière/région).
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Exécution de la recherche filtrée (`visible_annuaire = TRUE`, `ROG-13`) ou enregistrement dans `ABONNEMENT_RESEAU` activant les notifications push sur les nouvelles récoltes et articles correspondants.
+
+-------------------------------------------------------------------------------
+OP-23 : Échange de Messages Directs entre Partenaires Connectés
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Partenaire expéditeur, Mobile/Bureau, Temps réel)** :
+    Rédaction et envoi d'un message privé dans la conversation liée à une connexion partenaire acceptée.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Contrôle `ROG-12`, insertion dans `MESSAGE_DIRECT` et diffusion instantanée via WebSocket Gateway au partenaire destinataire.
+
+-------------------------------------------------------------------------------
+OP-24 : Animation de Communautés Thématiques / Régionales (Posts & Besoins Groupés)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur membre, Mobile/Bureau, Ponctuel)** :
+    Création ou adhésion à une communauté, puis rédaction d'une discussion, question agronomique, alerte marché, besoin groupé ou réponse en fil.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Contrôle d'accès (`ROG-14`), enregistrement dans `PUBLICATION_COMMUNAUTE` et notification des membres abonnés (plus ciblage des acteurs locaux concernés en cas de `Besoin_Groupe`).
+
 ===============================================================================
 III. RENSEIGNEMENT TEMPOREL ET PÉRIODICITÉ DES PHASES (ORGANISATION DU TEMPS)
 ===============================================================================

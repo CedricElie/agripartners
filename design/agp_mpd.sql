@@ -6,9 +6,11 @@
 -- Ce script SQL génère l'intégralité du schéma physique de la base de données.
 -- Il intègre :
 --  - Les extensions requises (UUID et Fonctions Cryptographiques).
---  - Les 19 tables avec leurs clés (PK/FK) et contraintes d'intégrité (CHECK).
+--  - Les 25 tables avec leurs clés (PK/FK) et contraintes d'intégrité (CHECK).
 --  - Neutralité financière (ROG-04) : aucun portefeuille, aucune table de paiement
 --    (transaction) ni d'assurance — plateforme pure d'information et de matching.
+--  - Module Réseau Professionnel B2B (AgriNetwork) : connexions partenaires,
+--    abonnements, annuaire opt-in, messagerie directe et communautés/forums.
 --  - L'implémentation du Chaînage de Hash Local (PostgreSQL triggers).
 --  - L'optimisation des index pour les requêtes à forte fréquence.
 -- =============================================================================
@@ -18,6 +20,12 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- Nettoyage préalable des tables existantes pour réinstallation propre
+DROP TABLE IF EXISTS publication_communaute CASCADE;
+DROP TABLE IF EXISTS membre_communaute CASCADE;
+DROP TABLE IF EXISTS communaute CASCADE;
+DROP TABLE IF EXISTS message_direct CASCADE;
+DROP TABLE IF EXISTS abonnement_reseau CASCADE;
+DROP TABLE IF EXISTS connexion_partenaire CASCADE;
 DROP TABLE IF EXISTS message_tchat CASCADE;
 DROP TABLE IF EXISTS bid CASCADE;
 DROP TABLE IF EXISTS evaluation_article CASCADE;
@@ -54,6 +62,9 @@ CREATE TABLE utilisateur (
     type_acteur VARCHAR(30) NOT NULL,
     statut_compte VARCHAR(20) NOT NULL DEFAULT 'Incomplet',
     localite VARCHAR(100) NULL,
+    bio_professionnelle TEXT NULL,
+    specialites VARCHAR(255) NULL,
+    visible_annuaire BOOLEAN NOT NULL DEFAULT TRUE,
     localisation_latitude DECIMAL(9,6) NULL,
     localisation_longitude DECIMAL(9,6) NULL,
     date_inscription TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -327,6 +338,97 @@ CREATE TABLE message_tchat (
     date_envoi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- =============================================================================
+-- 20. Table : CONNEXION_PARTENAIRE (Réseau B2B - Invitations & Partenariats)
+-- =============================================================================
+CREATE TABLE connexion_partenaire (
+    id_connexion UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_demandeur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_destinataire UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    statut_connexion VARCHAR(20) NOT NULL DEFAULT 'En attente',
+    message_invitation VARCHAR(300) NULL,
+    date_demande TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_reponse TIMESTAMP NULL,
+    CONSTRAINT chk_connexion_diff_users CHECK (id_demandeur <> id_destinataire),
+    CONSTRAINT chk_statut_connexion CHECK (statut_connexion IN ('En attente', 'Acceptee', 'Refusee', 'Bloquee'))
+);
+
+-- =============================================================================
+-- 21. Table : ABONNEMENT_RESEAU (Suivi Acteur / Coopérative / Filière)
+-- =============================================================================
+CREATE TABLE abonnement_reseau (
+    id_abonnement UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_abonne UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    type_cible VARCHAR(20) NOT NULL,
+    id_cible_utilisateur UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_cible_cooperative UUID NULL REFERENCES cooperative(id_cooperative) ON DELETE CASCADE,
+    filiere_culture VARCHAR(100) NULL,
+    region_cible VARCHAR(100) NULL,
+    date_abonnement TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_type_cible_abonnement CHECK (type_cible IN ('Utilisateur', 'Cooperative', 'Filiere')),
+    CONSTRAINT chk_abonnement_cible CHECK (
+        (type_cible = 'Utilisateur' AND id_cible_utilisateur IS NOT NULL AND id_cible_utilisateur <> id_abonne AND id_cible_cooperative IS NULL AND filiere_culture IS NULL)
+        OR (type_cible = 'Cooperative' AND id_cible_cooperative IS NOT NULL AND id_cible_utilisateur IS NULL AND filiere_culture IS NULL)
+        OR (type_cible = 'Filiere' AND filiere_culture IS NOT NULL AND id_cible_utilisateur IS NULL AND id_cible_cooperative IS NULL)
+    )
+);
+
+-- =============================================================================
+-- 22. Table : MESSAGE_DIRECT (Messagerie privée entre partenaires connectés)
+-- =============================================================================
+CREATE TABLE message_direct (
+    id_message_direct UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_connexion UUID NOT NULL REFERENCES connexion_partenaire(id_connexion) ON DELETE CASCADE,
+    id_expediteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_destinataire UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    contenu_texte TEXT NOT NULL,
+    lu BOOLEAN NOT NULL DEFAULT FALSE,
+    date_envoi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_message_direct_diff_users CHECK (id_expediteur <> id_destinataire)
+);
+
+-- =============================================================================
+-- 23. Table : COMMUNAUTE (Forums thématiques et régionaux)
+-- =============================================================================
+CREATE TABLE communaute (
+    id_communaute UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_createur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    nom_communaute VARCHAR(150) UNIQUE NOT NULL,
+    description TEXT NULL,
+    filiere_theme VARCHAR(100) NOT NULL,
+    region VARCHAR(100) NULL,
+    type_acces VARCHAR(20) NOT NULL DEFAULT 'Publique',
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_type_acces_communaute CHECK (type_acces IN ('Publique', 'Sur_Invitation'))
+);
+
+-- =============================================================================
+-- 24. Table : MEMBRE_COMMUNAUTE (Table associative N:N Communauté <-> Utilisateur)
+-- =============================================================================
+CREATE TABLE membre_communaute (
+    id_communaute UUID REFERENCES communaute(id_communaute) ON DELETE CASCADE,
+    id_utilisateur UUID REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    role_membre VARCHAR(20) NOT NULL DEFAULT 'Membre',
+    date_adhesion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_communaute, id_utilisateur),
+    CONSTRAINT chk_role_membre CHECK (role_membre IN ('Admin', 'Moderateur', 'Membre'))
+);
+
+-- =============================================================================
+-- 25. Table : PUBLICATION_COMMUNAUTE (Posts, Q&A, Besoins groupés & Réponses)
+-- =============================================================================
+CREATE TABLE publication_communaute (
+    id_publication UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_communaute UUID NOT NULL REFERENCES communaute(id_communaute) ON DELETE CASCADE,
+    id_auteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_publication_parent UUID NULL REFERENCES publication_communaute(id_publication) ON DELETE CASCADE,
+    type_publication VARCHAR(30) NOT NULL DEFAULT 'Discussion',
+    titre VARCHAR(200) NULL,
+    contenu TEXT NOT NULL,
+    date_publication TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_type_publication CHECK (type_publication IN ('Discussion', 'Question', 'Besoin_Groupe', 'Alerte_Marche', 'Reponse'))
+);
+
 
 -- =============================================================================
 --                 LOGIQUE APPLICATIVE INTERNE (TRIGGERS & PROCEDURES)
@@ -517,3 +619,16 @@ CREATE INDEX idx_candidature_trajet ON candidature_transport(id_trajet);
 -- Évaluations (ULT-05)
 CREATE INDEX idx_eval_user_cible ON evaluation_utilisateur(id_cible);
 CREATE INDEX idx_eval_article_cible ON evaluation_article(id_article);
+
+-- Réseau Professionnel B2B / AgriNetwork (ULT-06)
+CREATE INDEX idx_utilisateur_annuaire ON utilisateur(type_acteur, localite, visible_annuaire);
+CREATE UNIQUE INDEX uq_connexion_paire ON connexion_partenaire (LEAST(id_demandeur, id_destinataire), GREATEST(id_demandeur, id_destinataire));
+CREATE INDEX idx_connexion_destinataire ON connexion_partenaire(id_destinataire, statut_connexion);
+CREATE UNIQUE INDEX uq_abonnement_user ON abonnement_reseau(id_abonne, id_cible_utilisateur) WHERE type_cible = 'Utilisateur';
+CREATE UNIQUE INDEX uq_abonnement_coop ON abonnement_reseau(id_abonne, id_cible_cooperative) WHERE type_cible = 'Cooperative';
+CREATE UNIQUE INDEX uq_abonnement_filiere ON abonnement_reseau(id_abonne, filiere_culture, COALESCE(region_cible, '')) WHERE type_cible = 'Filiere';
+CREATE INDEX idx_message_direct_connexion ON message_direct(id_connexion, date_envoi);
+CREATE INDEX idx_message_direct_dest_non_lu ON message_direct(id_destinataire, lu);
+CREATE INDEX idx_communaute_filiere_region ON communaute(filiere_theme, region);
+CREATE INDEX idx_publication_communaute_date ON publication_communaute(id_communaute, date_publication);
+CREATE INDEX idx_publication_parent ON publication_communaute(id_publication_parent);

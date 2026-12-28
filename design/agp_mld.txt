@@ -41,7 +41,10 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **mot_de_passe** (VARCHAR(255), NOT NULL) : Hash sécurisé du mot de passe (BCrypt/Argon2).
 *   **type_acteur** (VARCHAR(30), NOT NULL) : Secteur d'activité principal ('Agriculteur', 'Grossiste', 'Détaillant', 'Transporteur', 'Magasinier', 'Expert').
 *   **statut_compte** (VARCHAR(20), NOT NULL) : Niveau de profil ('Incomplet', 'Complet').
-*   **localite** (VARCHAR(100), NULL) : Ville ou localité de base de l'acteur (pour la logistique).
+*   **localite** (VARCHAR(100), NULL) : Ville ou localité de base de l'acteur (pour la logistique et l'annuaire).
+*   **bio_professionnelle** (TEXT, NULL) : Présentation professionnelle affichée dans l'annuaire B2B.
+*   **specialites** (VARCHAR(255), NULL) : Cultures ou services principaux (ex: 'Manioc, Plantain, Transport Frigorifique').
+*   **visible_annuaire** (BOOLEAN, NOT NULL, DEFAULT TRUE) : Contrôle l'apparition dans l'annuaire B2B (`ROG-13`).
 *   **localisation_latitude** (DECIMAL(9,6), NULL) : Coordonnée GPS latitude de l'acteur.
 *   **localisation_longitude** (DECIMAL(9,6), NULL) : Coordonnée GPS longitude de l'acteur.
 *   **date_inscription** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de création.
@@ -254,6 +257,77 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **chemin_url** (VARCHAR(512), NOT NULL) : Lien HTTP de l'image stockée dans le Cloud (ex: AWS S3 ou Google Cloud Storage).
 *   **date_upload** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Horodatage d'envoi.
 
+-------------------------------------------------------------------------------
+20. Table : CONNEXION_PARTENAIRE
+-------------------------------------------------------------------------------
+*Gère les invitations et partenariats B2B de confiance entre deux acteurs (`OP-21`).*
+*   **id_connexion** (UUID, PK) : Identifiant unique de la connexion.
+*   **id_demandeur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Acteur à l'initiative de la demande (NOT NULL).
+*   **id_destinataire** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Acteur invité (NOT NULL, CHECK id_demandeur <> id_destinataire).
+*   **statut_connexion** (VARCHAR(20), NOT NULL, DEFAULT 'En attente') : État ('En attente', 'Acceptee', 'Refusee', 'Bloquee').
+*   **message_invitation** (VARCHAR(300), NULL) : Mot d'accompagnement optionnel.
+*   **date_demande** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date d'envoi.
+*   **date_reponse** (TIMESTAMP, NULL) : Date de réponse.
+
+-------------------------------------------------------------------------------
+21. Table : ABONNEMENT_RESEAU
+-------------------------------------------------------------------------------
+*Permet de suivre un acteur, une coopérative ou une filière/région pour recevoir des alertes (`OP-22`).*
+*   **id_abonnement** (UUID, PK) : Identifiant unique de l'abonnement.
+*   **id_abonne** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Utilisateur abonné (NOT NULL).
+*   **type_cible** (VARCHAR(20), NOT NULL) : Type suivi ('Utilisateur', 'Cooperative', 'Filiere').
+*   **id_cible_utilisateur** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Utilisateur suivi si type_cible = 'Utilisateur'.
+*   **id_cible_cooperative** (UUID, NULL, FK -> COOPERATIVE.id_cooperative ON DELETE CASCADE) : Coopérative suivie si type_cible = 'Cooperative'.
+*   **filiere_culture** (VARCHAR(100), NULL) : Filière suivie si type_cible = 'Filiere'.
+*   **region_cible** (VARCHAR(100), NULL) : Filtre régional optionnel.
+*   **date_abonnement** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de souscription.
+
+-------------------------------------------------------------------------------
+22. Table : MESSAGE_DIRECT
+-------------------------------------------------------------------------------
+*Messagerie privée temps réel entre deux partenaires ayant une connexion acceptée (`OP-23`, `ROG-12`).*
+*   **id_message_direct** (UUID, PK) : Identifiant unique du message direct.
+*   **id_connexion** (UUID, FK -> CONNEXION_PARTENAIRE.id_connexion ON DELETE CASCADE) : Connexion partenaire parente (NOT NULL).
+*   **id_expediteur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Expéditeur (NOT NULL).
+*   **id_destinataire** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Destinataire (NOT NULL, CHECK id_expediteur <> id_destinataire).
+*   **contenu_texte** (TEXT, NOT NULL) : Corps du message.
+*   **lu** (BOOLEAN, NOT NULL, DEFAULT FALSE) : Indicateur de lecture.
+*   **date_envoi** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Horodatage d'envoi.
+
+-------------------------------------------------------------------------------
+23. Table : COMMUNAUTE
+-------------------------------------------------------------------------------
+*Espaces thématiques ou régionaux d'entraide et de regroupement de besoins (`OP-24`).*
+*   **id_communaute** (UUID, PK) : Identifiant unique de la communauté.
+*   **id_createur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE RESTRICT) : Créateur de la communauté (NOT NULL).
+*   **nom_communaute** (VARCHAR(150), UNIQUE, NOT NULL) : Nom de la communauté.
+*   **description** (TEXT, NULL) : Objectif et règles de la communauté.
+*   **filiere_theme** (VARCHAR(100), NOT NULL) : Filière ou thème principal.
+*   **region** (VARCHAR(100), NULL) : Bassin géographique ciblé.
+*   **type_acces** (VARCHAR(20), NOT NULL, DEFAULT 'Publique') : Mode d'accès ('Publique', 'Sur_Invitation').
+*   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de création.
+
+-------------------------------------------------------------------------------
+24. Table : MEMBRE_COMMUNAUTE (Table associative N:N entre Communauté et Utilisateur)
+-------------------------------------------------------------------------------
+*   **id_communaute** (UUID, PK, FK -> COMMUNAUTE.id_communaute ON DELETE CASCADE)
+*   **id_utilisateur** (UUID, PK, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE)
+*   **role_membre** (VARCHAR(20), NOT NULL, DEFAULT 'Membre') : Rôle interne ('Admin', 'Moderateur', 'Membre').
+*   **date_adhesion** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date d'adhésion.
+
+-------------------------------------------------------------------------------
+25. Table : PUBLICATION_COMMUNAUTE
+-------------------------------------------------------------------------------
+*Posts, questions-réponses, besoins groupés et réponses en fil dans une communauté (`OP-24`).*
+*   **id_publication** (UUID, PK) : Identifiant unique de la publication.
+*   **id_communaute** (UUID, FK -> COMMUNAUTE.id_communaute ON DELETE CASCADE) : Communauté parente (NOT NULL).
+*   **id_auteur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Auteur de la publication (NOT NULL).
+*   **id_publication_parent** (UUID, NULL, FK -> PUBLICATION_COMMUNAUTE.id_publication ON DELETE CASCADE) : Publication parente en cas de réponse en fil.
+*   **type_publication** (VARCHAR(30), NOT NULL, DEFAULT 'Discussion') : Type ('Discussion', 'Question', 'Besoin_Groupe', 'Alerte_Marche', 'Reponse').
+*   **titre** (VARCHAR(200), NULL) : Titre du post (optionnel pour une réponse).
+*   **contenu** (TEXT, NOT NULL) : Contenu textuel.
+*   **date_publication** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de publication.
+
 ===============================================================================
 III. RATIONALITÉ ET INTÉGRITÉ LOGIQUE (CLÉS & INDEX)
 ===============================================================================
@@ -263,6 +337,7 @@ III. RATIONALITÉ ET INTÉGRITÉ LOGIQUE (CLÉS & INDEX)
    - La table `CANDIDATURE_TRANSPORT` permet une saine concurrence avec plusieurs propositions de tarifs indicatifs pour un même trajet, résolvant le problème de matching logistique B2B en temps réel.
    - L'absence délibérée de tables financières (`TRANSACTION`, `ASSURANCE`, portefeuille) garantit qu'AgriPartners reste un pur outil de mise en relation et d'information.
 3. **Optimisation des Index recommandés (Database Layer)** :
-   - Index sur `UTILISATEUR(email)` et `UTILISATEUR(telephone)` pour l'authentification.
+   - Index sur `UTILISATEUR(email)`, `UTILISATEUR(telephone)` et index annuaire sur `UTILISATEUR(type_acteur, localite, visible_annuaire)`.
    - Index sur `LOT_PRODUIT(statut_lot)` et `VEHICULE(disponible)` pour les requêtes dynamiques de la marketplace.
    - Index composite sur `COMPOSER(id_commande, id_lot)` pour le traitement des paniers.
+   - Index unique symétrique sur `CONNEXION_PARTENAIRE(LEAST(id_demandeur, id_destinataire), GREATEST(id_demandeur, id_destinataire))` pour éviter les invitations en doublon, et index sur `MESSAGE_DIRECT(id_connexion, date_envoi)` ainsi que `PUBLICATION_COMMUNAUTE(id_communaute, date_publication)`.

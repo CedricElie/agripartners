@@ -30,6 +30,26 @@ Chaque acteur, loin d'être un simple participant passif, agit comme un nœud de
 Ce modèle d'échange de données direct élimine les asymétries d'information, abaisse les coûts logistiques et de recherche de partenaires, et assure une transparence et une confiance totales de bout en bout de la chaîne de valeur.
 
 ===============================================================================
+* COUCHE TRANSVERSALE : LE RÉSEAU PROFESSIONNEL B2B (AGRINETWORK) *
+===============================================================================
+En complément des annonces de lots et des commandes, AgriPartners intègre un
+réseau professionnel agricole complet accessible à l'ensemble des 14 acteurs :
+1. **Connexions Partenaires de Confiance ("Mes Partenaires")** : Mise en relation
+   directe par invitation mutuellement acceptée (ex: Producteur <-> Transporteur,
+   Grossiste, Magasinier ou Agronome) avec partage consenti des coordonnées.
+2. **Abonnements & Alertes Ciblées** : Possibilité de suivre des producteurs,
+   coopératives, experts agronomes ou filières/régions pour recevoir en temps
+   réel les nouvelles récoltes, articles techniques et tendances de marché.
+3. **Annuaire & Découverte Géolocalisée des Acteurs** : Moteur de recherche et
+   carte des acteurs vérifiés filtrables par rôle, région, spécialité culturale
+   et note de confiance sur 5 étoiles.
+4. **Messagerie Directe entre Partenaires** : Discussions privées en temps réel
+   entre partenaires connectés, indépendamment des enchères (Bids) en cours.
+5. **Communautés & Forums Thématiques / Régionaux** : Espaces d'entraide par
+   filière ou bassin (ex: "Filière Manioc Centre", "Logistique Douala-Yaoundé")
+   pour les questions-réponses, alertes terrain et regroupements de besoins.
+
+===============================================================================
 I. LES ACTEURS DE LA CHAÎNE DE VALEUR (CŒUR DE CIBLE)
 ===============================================================================
 

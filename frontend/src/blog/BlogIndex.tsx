@@ -51,7 +51,7 @@ export default function BlogIndex({ user, onLogout }: { user?: BlogUser | null; 
   return (
     <div className="min-vh-100 bg-light">
       {/* =================== NAVBAR UNIFIÉE =================== */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#10b981' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="/">
             <i className="bi bi-journal-text me-2"></i>

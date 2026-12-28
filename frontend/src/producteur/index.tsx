@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
+import NetworkNavAlerts from '../shared/NetworkNavAlerts';
 
 interface ProducteurIndexProps {
   user: any;
@@ -437,7 +438,7 @@ const ProducteurIndex: React.FC<ProducteurIndexProps> = ({ user, onLogout, lots,
   return (
     <div className="producteur-module min-vh-100 bg-light">
       {/* Navbar Horizontale Fixée en Haut */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#10b981' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold" href="#">
             <i className="bi bi-tree-fill me-2"></i>
@@ -452,20 +453,17 @@ const ProducteurIndex: React.FC<ProducteurIndexProps> = ({ user, onLogout, lots,
             </div>
 
           <div className="d-flex align-items-center ms-auto">
-            {/* Messages & Notifications */}
-            <div className="text-white me-4 fs-5" style={{ cursor: 'pointer' }}>
-              <i className="bi bi-envelope-fill me-3 position-relative">
-                <span className="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle">
-                  <span className="visually-hidden">New alerts</span>
-                </span>
-              </i>
-              <i className="bi bi-bell-fill position-relative">
-                <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.6rem' }}>
-                  3
-                  <span className="visually-hidden">unread messages</span>
-                </span>
-              </i>
-            </div>
+            {/* Réseau B2B Link */}
+            <a
+              href="/network"
+              className="btn btn-light text-success btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill me-1"></i>
+              Réseau B2B
+            </a>
+
+            {/* Actionable Messages & Notifications */}
+            <NetworkNavAlerts />
 
             {/* User Name & Profile */}
             <div 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
+import NetworkNavAlerts from '../shared/NetworkNavAlerts';
 
 interface TransporteurIndexProps {
   user: any;
@@ -232,7 +233,7 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
   return (
     <div className="min-vh-100 bg-light" style={{ fontFamily: "'Inter', sans-serif" }}>
       {/* NAVBAR */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#2c3e50' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="#">
             <i className="bi bi-truck text-warning fs-3 me-2"></i>
@@ -247,14 +248,18 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
           </div>
 
           <div className="d-flex align-items-center ms-auto">
-            <div className="text-white me-4 fs-5" style={{ cursor: 'pointer' }}>
-              <i className="bi bi-bell-fill position-relative">
-                <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.6rem' }}>
-                  {mesCandidatures.filter((c: any) => c.statut_candidature === 'Acceptée').length || 0}
-                  <span className="visually-hidden">notifications</span>
-                </span>
-              </i>
-            </div>
+            <a
+              href="/network"
+              className="btn btn-warning text-dark btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill me-1"></i>
+              Réseau B2B
+            </a>
+
+            <NetworkNavAlerts
+              extraAlertsCount={mesCandidatures.filter((c: any) => c.statut_candidature === 'Acceptée').length || 0}
+              extraAlertsLabel="candidature(s) de transport acceptée(s)"
+            />
 
             <div 
               className="text-white me-4 d-flex align-items-center"
@@ -493,7 +498,7 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
                 const comp = trajet?.commande?.compositions?.[0];
                 const lot = comp?.lot;
                 const acheteur = trajet?.commande?.acheteur;
-                const statusColors: Record<string, string> = { 'En attente': '#f59e0b', 'Acceptée': '#10b981', 'Refusée': '#ef4444' };
+                const statusColors: Record<string, string> = { 'En attente': '#a16207', 'Acceptée': '#1b4332', 'Refusée': '#991b1b' };
                 const statusIcons: Record<string, string> = { 'En attente': 'bi-hourglass-split', 'Acceptée': 'bi-check-circle-fill', 'Refusée': 'bi-x-circle-fill' };
 
                 return (

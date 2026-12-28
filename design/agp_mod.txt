@@ -58,6 +58,12 @@ La matrice ci-dessous définit les droits d'accès pour chaque table logique (d�
 | **EVALUATION_ARTICLE** | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | R | C, R, U, D |
 | **BID** | C, R, U (propres) | C, R, U (propres) | C, R, U (propres) | - | - | - | - | C, R, U, D |
 | **MESSAGE_TCHAT** | C, R (propres) | C, R (propres) | C, R (propres) | - | - | - | - | C, R, U, D |
+| **CONNEXION_PARTENAIRE** | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D |
+| **ABONNEMENT_RESEAU** | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, U, D |
+| **MESSAGE_DIRECT** | C, R (partenaires) | C, R (partenaires) | C, R (partenaires) | C, R (partenaires) | C, R (partenaires) | C, R (partenaires) | C, R (partenaires) | C, R, U, D |
+| **COMMUNAUTE** | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U, D |
+| **MEMBRE_COMMUNAUTE** | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, U, D |
+| **PUBLICATION_COMMUNAUTE** | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D |
 
 
 ===============================================================================
@@ -67,8 +73,8 @@ III. RÈGLES ORGANISATIONNELLES DE SÉCURITÉ ET DE CONFIDENTIALITÉ (ROG)
 -------------------------------------------------------------------------------
 ROG-01 : Protection de la Confidentialité des Informations Personnelles (PII)
 -------------------------------------------------------------------------------
--   **Règle :** Les coordonnées de contact exactes (numéro de téléphone, adresse exacte, e-mail) d'un producteur ou d'un acheteur ne sont jamais publiques sur le catalogue général.
--   **Application :** Ces informations ne sont révélées et transmises à la partie adverse (via le Bon de Commande / Bon de mise en relation de l'OP-07) qu'au moment précis où la commande est initiée et verrouillée. Cela protège les acteurs contre le démarchage sauvage hors-plateforme non consenti.
+-   **Règle :** Les coordonnées de contact exactes (numéro de téléphone, adresse exacte, e-mail) d'un acteur ne sont jamais publiques sur le catalogue général ni dans l'Annuaire B2B.
+-   **Application :** Ces informations ne sont révélées à un autre acteur qu'au moment où une commande est initiée et verrouillée (`OP-07`) OU lorsqu'une `CONNEXION_PARTENAIRE` est mutuellement acceptée (`statut_connexion = 'Acceptee'`, `OP-21`). Cela protège les acteurs contre le démarchage sauvage non consenti.
 
 -------------------------------------------------------------------------------
 ROG-02 : Règle d'Isolation Logistique Territoriale
@@ -131,6 +137,24 @@ ROG-11 : Règle de Vente Directe au Consommateur Final (B2C Direct Buy)
 -   **Règle :** Un consommateur final [CNS] ne peut voir (R) ou placer des offres/bids (C) sur un lot d'origine agricole brut que si l'agriculteur a explicitement coché la case "vente au détail" (`vente_au_detail = TRUE`) lors de sa publication. Dans le cas contraire, ces lots lui sont invisibles et inaccessibles.
 -   **Application :** Les requêtes SQL de recherche de lots exécutées pour les consommateurs incluent systématiquement la clause restrictive `AND (type_lot = 'Détail' OR (type_lot = 'Agricole' AND vente_au_detail = TRUE))`. Tout essai de placement d'offre direct sur un lot B2B privé par un consommateur final est rejeté avec un code HTTP 403 Forbidden par le middleware d'habilitation.
 
+-------------------------------------------------------------------------------
+ROG-12 : Isolation & Consentement de la Messagerie Directe (Partner-Only DM Lock)
+-------------------------------------------------------------------------------
+-   **Règle :** Un utilisateur ne peut envoyer ni lire de `MESSAGE_DIRECT` qu'au sein d'une `CONNEXION_PARTENAIRE` à l'état `'Acceptee'` dont il est l'un des deux membres (`id_demandeur` ou `id_destinataire`).
+-   **Application :** Tout passage de la connexion à l'état `'Bloquee'` coupe immédiatement la lecture/écriture de messages directs et révoque la visibilité des coordonnées PII. Tout appel API sur une connexion tierce ou non acceptée renvoie HTTP 403 Forbidden.
+
+-------------------------------------------------------------------------------
+ROG-13 : Visibilité Contrôlée dans l'Annuaire B2B (Directory Opt-In & Anti-Scraping)
+-------------------------------------------------------------------------------
+-   **Règle :** Seuls les profils actifs (`statut_compte = 'Complet'`) ayant activé `visible_annuaire = TRUE` apparaissent dans l'Annuaire des Acteurs.
+-   **Application :** L'API d'annuaire retourne uniquement les informations métiers publiques (nom, rôle, localité, spécialités, bio professionnelle, note moyenne 5 étoiles, badges vérifiés) avec pagination obligatoire, sans jamais exposer le téléphone, l'email ni les coordonnées GPS exactes.
+
+-------------------------------------------------------------------------------
+ROG-14 : Modération & Isolation des Communautés (Community Access Control)
+-------------------------------------------------------------------------------
+-   **Règle :** Les communautés de type `'Sur_Invitation'` restreignent la lecture et la publication dans `PUBLICATION_COMMUNAUTE` aux seuls membres enregistrés dans `MEMBRE_COMMUNAUTE`.
+-   **Application :** L'édition/suppression d'une publication respecte `ROG-10` (auteur originel uniquement), à l'exception des droits de modération (masquage/suppression de contenus abusifs) accordés aux rôles `'Admin'`/`'Moderateur'` de la communauté et à l'Administrateur plateforme `[ADM]`.
+
 ===============================================================================
 IV. CYCLE DE VIE ORGANISATIONNEL DES DONNÉES CLÉS
 ===============================================================================
@@ -158,4 +182,9 @@ Le MOD régit le cycle de vie des états métiers stockés dans la base de donn�
          ├──> [Refusé (Par le Vendeur)]
          │
          └──> [Expiré (Suite à survente ou épuisement du stock du lot d'origine)]
+
+5. Cycle de vie de la CONNEXION_PARTENAIRE (Réseau B2B) :
+   [En attente (Invitation)] ──> [Acceptée (PII partagées & Messagerie directe active)] ──> [Bloquée (Accès révoqué)]
+              │
+              └──> [Refusée]
 ```

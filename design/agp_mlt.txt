@@ -105,6 +105,25 @@ Les Unités Logiques de Traitement (ULT) représentent les composants logiciels 
 *   **ULT-05.2 : `POST /api/evaluations/article`** ──> Notation d'article technique (`OP-17`).
     *   *Entrées :* `id_article`, `note` (1..5), `commentaire`.
 
+-------------------------------------------------------------------------------
+6. ULT-06 : Module Réseau Professionnel B2B (AgriNetwork)
+-------------------------------------------------------------------------------
+*   **ULT-06.1 : `GET /api/network/directory`** ──> Recherche dans l'Annuaire B2B (`OP-22`, `ROG-13`).
+    *   *Entrées :* Query params optionnels `type_acteur`, `localite`, `specialite`, `min_rating`, `q`, `page`, `limit`.
+    *   *Actions :* Retourne uniquement les profils complets opt-in (`visible_annuaire = TRUE`) avec leur note moyenne 5 étoiles, sans PII (ni téléphone ni email).
+*   **ULT-06.2 : `POST /api/network/connections` / `PUT /api/network/connections/:id/respond`** ──> Gestion des connexions partenaires (`OP-21`, `ROG-01`).
+    *   *Entrées :* `id_destinataire`, `message_invitation` (POST) ; `action` (`'Accepter'`, `'Refuser'`, `'Bloquer'`) (PUT).
+    *   *Actions :* Vérifie l'absence de doublon symétrique, crée ou met à jour `CONNEXION_PARTENAIRE`, déverrouille les coordonnées PII et la messagerie directe dès acceptation.
+*   **ULT-06.3 : `POST /api/network/follows` / `DELETE /api/network/follows/:id`** ──> Abonnements Acteur / Coopérative / Filière (`OP-22`).
+    *   *Entrées :* `type_cible` (`'Utilisateur'`, `'Cooperative'`, `'Filiere'`), cible correspondante et `region_cible` optionnelle.
+    *   *Actions :* Persiste dans `ABONNEMENT_RESEAU` et abonne l'utilisateur aux notifications temps réel correspondantes.
+*   **ULT-06.4 : `GET /api/network/connections/:id/messages` / `POST /api/network/connections/:id/messages`** ──> Messagerie Directe Partenaires (`OP-23`, `ROG-12`).
+    *   *Entrées :* `contenu_texte`.
+    *   *Actions :* Vérifie que la connexion est `'Acceptee'` et appartient à l'appelant JWT, enregistre dans `MESSAGE_DIRECT` et diffuse en temps réel via WebSocket Gateway.
+*   **ULT-06.5 : `GET/POST /api/network/communities`, `POST /api/network/communities/:id/join`, `GET/POST /api/network/communities/:id/posts`** ──> Communautés & Forums (`OP-24`, `ROG-14`).
+    *   *Entrées :* Détails communauté ou publication (`type_publication`, `titre`, `contenu`, `id_publication_parent` optionnel).
+    *   *Actions :* Contrôle l'adhésion (`Sur_Invitation`), publie dans `PUBLICATION_COMMUNAUTE` et notifie les membres.
+
 ===============================================================================
 III. CINÉMATIQUE LOGIQUE DES ÉCRANS (WORKFLOW UTILISATEUR UX)
 ===============================================================================
@@ -122,6 +141,11 @@ La cinématique logique structure les transitions d'écrans selon les interactio
     *   Acheteur : Écran `Formulaire de Contre-offre` ──(Soumettre)──> Écran `Tchat Contextuel Fermé du Bid` (Fil de négociation privé).
     *   Vendeur : Écran `Mes Offres Reçues` ──(Clic Bid)──> Écran `Négociation & Tchat` (Options "Accepter" / "Refuser" visibles uniquement sur son profil).
     *   Vendeur : Écran `Négociation & Tchat` ──(Clic Accepter)──> Redirection automatique vers Écran `Suivi Commande` (Commande initiée automatiquement).
+
+3.  **Parcours Réseau Professionnel B2B (AgriNetwork)** :
+    *   Acteur : Écran `Annuaire B2B` ──(Filtres rôle/région/spécialité)──> Écran `Profil Public Acteur` (Note 5 étoiles, lots, badges, bouton "Suivre" / "Se connecter").
+    *   Acteur : Écran `Mes Partenaires` ──(Acceptation invitation)──> Écran `Messagerie Directe B2B` (Coordonnées déverrouillées & discussion temps réel).
+    *   Acteur : Écran `Communautés & Forums` ──(Rejoindre)──> Écran `Fil de Communauté` (Discussions, Q&A, Besoins groupés et réponses en fil).
 
 ===============================================================================
 IV. SCHÉMA DE LA CINÉMATIQUE LOGIQUE (Mermaid Navigation Flow)
@@ -158,6 +182,12 @@ stateDiagram-v2
         
         [*] --> Onglet_Profil_Utilisateur
         Onglet_Profil_Utilisateur --> Onglet_Formulaire_Notation_Acteur : "Clic Évaluer (Anti-spam ROG-06)"
+
+        [*] --> Onglet_Reseau_B2B
+        Onglet_Reseau_B2B --> Onglet_Annuaire_Acteurs : "Recherche par rôle/région/spécialité"
+        Onglet_Annuaire_Acteurs --> Onglet_Mes_Partenaires : "Invitation / Acceptation Connexion"
+        Onglet_Mes_Partenaires --> Onglet_Messagerie_Directe : "Messagerie Directe (ROG-12)"
+        Onglet_Reseau_B2B --> Onglet_Communautes : "Communautés & Forums (ROG-14)"
     }
 
     Onglet_Suivi_Commande --> [*] : Déconnexion
@@ -174,4 +204,5 @@ Pour assurer la stabilité et l'intégrité logique du système, le MLT impose :
 3.  **Sanitisation des Saisies** : Toutes les entrées d'évaluations (5 étoiles) ou d'offres sont bridées côté serveur par des validateurs stricts (`Zod schema` ou `Joi` validation) pour bloquer les valeurs aberrantes (ex: note de 6 étoiles, prix négatif, ou quantité supérieure au stock existant).
 4.  **Contrôle de Propriété Systématique (Ownership Validation / ROG-10)** : Pour toute requête de modification (PUT) ou de suppression (DELETE) ciblant une annonce ou publication (Lot, Véhicule, Entrepôt, Article, Candidature), un middleware de sécurité extrait l'identifiant utilisateur du jeton JWT de session et le compare à la clé étrangère de propriété (`id_utilisateur` du créateur originel) de la ressource récupérée en base. Si les deux identifiants diffèrent, la requête est immédiatement avortée avec un statut HTTP 403 Forbidden, protégeant les données contre les écritures non autorisées.
 5.  **Contrôle de Vente Directe Consommateur (B2C Direct Buy / ROG-11)** : L'API de recherche et d'achat valide strictement que tout accès ou bid émis par un acteur Consommateur final [CNS] cible uniquement des lots de type `'Détail'` ou des lots `'Agricole'` pour lesquels la case `vente_au_detail` est à `true`. Tout manquement lève une exception de sécurité avec renvoi du code HTTP 403 Forbidden.
+6.  **Garde-fous Réseau B2B (`ROG-12`, `ROG-13`, `ROG-14`)** : L'API vérifie systématiquement le consentement mutuel (`statut_connexion = 'Acceptee'`) avant toute lecture/écriture sur `MESSAGE_DIRECT`, applique la projection sans PII + pagination sur `GET /api/network/directory`, et contrôle l'appartenance `MEMBRE_COMMUNAUTE` pour toute communauté `Sur_Invitation`.
 

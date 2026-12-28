@@ -123,6 +123,23 @@ J. L'EXPERT AGRONOME (Ingénieur / Conseiller)
     - [RG-38] **PUBLIER** : L'expert publie ses analyses techniques, ses guides de culture, ses alertes épidémiologiques régionales sur le blog, et ses créneaux de télé-consultation.
     - [RG-39] **CONSOMMER** : L'expert consomme les questions des agriculteurs (demandes de conseils), les historiques de maladies signalées sur la carte de sa zone, et les évolutions de rendement pour orienter ses recherches et articles.
 
+K. LE RÉSEAU PROFESSIONNEL B2B (AGRINETWORK - TRANSVERSAL)
+----------------------------------------------------------
+* [RG-40] Un UTILISATEUR peut envoyer ou recevoir de 0 à N demandes de `CONNEXION_PARTENAIRE`
+          auprès d'autres utilisateurs. Une connexion est unique entre deux utilisateurs donnés
+          et active le partage consenti des coordonnées ainsi que la messagerie directe dès acceptation.
+* [RG-41] Un UTILISATEUR peut créer de 0 à N `ABONNEMENT_RESEAU` pour suivre un autre
+          utilisateur, une coopérative ou une filière culturale/régionale et recevoir des alertes ciblées.
+* [RG-42] Deux UTILISATEURS liés par une `CONNEXION_PARTENAIRE` acceptée peuvent échanger
+          de 0 à N `MESSAGE_DIRECT` en temps réel, indépendamment des bids en cours.
+* [RG-43] Un UTILISATEUR peut créer ou rejoindre de 0 à N `COMMUNAUTE` thématiques ou régionales.
+          Une `COMMUNAUTE` regroupe de 1 à N UTILISATEURS membres.
+* [RG-44] Un membre d'une `COMMUNAUTE` peut publier de 0 à N `PUBLICATION_COMMUNAUTE`
+          (discussions, questions-réponses, besoins groupés, alertes marché) et répondre en fil
+          à une publication parente.
+* [RG-45] Tout UTILISATEUR au profil complet ayant activé `visible_annuaire` est découvrable
+          dans l'Annuaire B2B (filtrable par rôle, localité, spécialités et note de confiance).
+
 ===============================================================================
 II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 ===============================================================================
@@ -140,6 +157,9 @@ II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 * type_acteur : Rôle principal (Agriculteur, Transporteur, Boutique, etc.).
 * statut_compte : Statut d'avancement du profil (Incomplet, Complet).
 * localite : Ville ou localité de base de l'utilisateur.
+* bio_professionnelle : Présentation professionnelle affichée dans l'annuaire B2B.
+* specialites : Cultures ou services principaux (ex: Manioc, Plantain, Transport Frigorifique).
+* visible_annuaire : Booléen autorisant l'apparition du profil dans l'annuaire B2B (défaut Vrai).
 * localisation_latitude : Coordonnées GPS pour le routage.
 * localisation_longitude : Coordonnées GPS pour le routage.
 * date_inscription : Date de création du compte.
@@ -324,6 +344,52 @@ II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 * chemin_url : URL de stockage (ex: S3/GCS bucket) ou chemin du fichier.
 * date_upload : Date et heure d'enregistrement de l'image.
 
+-------------------------------------------------------------------------------
+21. Entité : CONNEXION_PARTENAIRE
+-------------------------------------------------------------------------------
+* id_connexion (Identifiant) : Identifiant unique de la relation partenaire B2B.
+* statut_connexion : État de l'invitation ('En attente', 'Acceptee', 'Refusee', 'Bloquee').
+* message_invitation : Message court accompagnant la demande de connexion.
+* date_demande : Date d'envoi de l'invitation.
+* date_reponse : Date d'acceptation, de refus ou de blocage.
+
+-------------------------------------------------------------------------------
+22. Entité : ABONNEMENT_RESEAU
+-------------------------------------------------------------------------------
+* id_abonnement (Identifiant) : Identifiant unique de l'abonnement de veille.
+* type_cible : Nature de la cible suivie ('Utilisateur', 'Cooperative', 'Filiere').
+* filiere_culture : Filière suivie si type_cible = 'Filiere' (ex: Manioc, Cacao, Tomate).
+* region_cible : Région/bassin suivi (optionnel).
+* date_abonnement : Date de souscription à l'alerte.
+
+-------------------------------------------------------------------------------
+23. Entité : MESSAGE_DIRECT
+-------------------------------------------------------------------------------
+* id_message_direct (Identifiant) : Identifiant unique du message direct entre partenaires.
+* contenu_texte : Contenu textuel du message privé.
+* lu : Indicateur de lecture (Booléen, défaut Faux).
+* date_envoi : Date et heure d'envoi.
+
+-------------------------------------------------------------------------------
+24. Entité : COMMUNAUTE
+-------------------------------------------------------------------------------
+* id_communaute (Identifiant) : Identifiant unique de la communauté/forum.
+* nom_communaute : Nom unique de l'espace (ex: Filière Manioc Centre).
+* description : Présentation et règles de la communauté.
+* filiere_theme : Thématique ou filière principale (ex: Manioc, Logistique, Pisciculture).
+* region : Bassin géographique ciblé (optionnel).
+* type_acces : 'Publique' ou 'Sur_Invitation'.
+* date_creation : Date de création.
+
+-------------------------------------------------------------------------------
+25. Entité : PUBLICATION_COMMUNAUTE
+-------------------------------------------------------------------------------
+* id_publication (Identifiant) : Identifiant unique de la publication ou réponse.
+* type_publication : 'Discussion', 'Question', 'Besoin_Groupe', 'Alerte_Marche', 'Reponse'.
+* titre : Titre du sujet (optionnel pour une réponse en fil).
+* contenu : Corps textuel de la publication.
+* date_publication : Date et heure de mise en ligne.
+
 
 ==============================================================================
 III. LES ASSOCIATIONS ET LEURS CARDINALITÉS
@@ -444,6 +510,25 @@ III. LES ASSOCIATIONS ET LEURS CARDINALITÉS
 *   **Envoyer_Message** : UTILISATEUR (Expéditeur) (0,N) <--> (1,1) MESSAGE_TCHAT
     - *Règle :* Un utilisateur peut envoyer de 0 à N messages de tchat. Un message est rédigé et envoyé par un et un seul expéditeur.
 
+*   **Initier_Connexion / Recevoir_Connexion** : UTILISATEUR (0,N) <--> (1,1) CONNEXION_PARTENAIRE <--> (1,1) UTILISATEUR (0,N)
+    - *Règle :* Une connexion relie un demandeur et un destinataire distincts. Un utilisateur peut nouer de 0 à N connexions partenaires.
+
+*   **Suivre_Reseau** : UTILISATEUR (Abonné) (0,N) <--> (1,1) ABONNEMENT_RESEAU
+    - *Règle :* Un utilisateur peut créer de 0 à N abonnements ciblant un autre UTILISATEUR (0,1), une COOPÉRATIVE (0,1) ou une filière/région.
+
+*   **Echanger_Direct** : CONNEXION_PARTENAIRE (0,N) <--> (1,1) MESSAGE_DIRECT
+    - *Règle :* Une connexion partenaire acceptée porte de 0 à N messages directs entre l'expéditeur et le destinataire.
+
+*   **Creer_Communaute** : UTILISATEUR (Créateur) (0,N) <--> (1,1) COMMUNAUTE
+    - *Règle :* Un utilisateur peut créer de 0 à N communautés. Une communauté a un créateur unique.
+
+*   **Rejoindre_Communaute** : UTILISATEUR (0,N) <--> (1,N) COMMUNAUTE
+    - *Règle :* Un utilisateur peut rejoindre de 0 à N communautés ; une communauté compte au moins 1 membre (son créateur).
+    - *Attribut d'association :* role_membre ('Admin', 'Moderateur', 'Membre'), date_adhesion.
+
+*   **Publier_Communaute** : COMMUNAUTE (0,N) <--> (1,1) PUBLICATION_COMMUNAUTE <--> (1,1) UTILISATEUR (Auteur) (0,N)
+    - *Règle :* Une communauté accueille de 0 à N publications ; une publication peut répondre à 0 ou 1 PUBLICATION_COMMUNAUTE parente (association réflexive `Repondre_Publication`).
+
 ===============================================================================
 IV. DIAGRAMME DE FLUX ET DE STRUCTURE DU MCD (Mermaid)
 ===============================================================================
@@ -493,4 +578,15 @@ erDiagram
     BID ||--o{ MESSAGE_TCHAT : "contenir_messages (0..N)"
     UTILISATEUR ||--o{ MESSAGE_TCHAT : "envoyer_messages (0..N)"
     LOT_PRODUIT ||--o{ PHOTO_PRODUIT : "posseder_photo (0..N)"
+
+    UTILISATEUR ||--o{ CONNEXION_PARTENAIRE : "demander_connexion (0..N)"
+    UTILISATEUR ||--o{ CONNEXION_PARTENAIRE : "recevoir_connexion (0..N)"
+    CONNEXION_PARTENAIRE ||--o{ MESSAGE_DIRECT : "echanger_direct (0..N)"
+    UTILISATEUR ||--o{ ABONNEMENT_RESEAU : "suivre (abonne) (0..N)"
+    COOPERATIVE ||--o{ ABONNEMENT_RESEAU : "etre_suivie (0..N)"
+    UTILISATEUR ||--o{ COMMUNAUTE : "creer_communaute (0..N)"
+    UTILISATEUR }o--|{ COMMUNAUTE : "rejoindre_communaute (1..N)"
+    COMMUNAUTE ||--o{ PUBLICATION_COMMUNAUTE : "contenir_publications (0..N)"
+    UTILISATEUR ||--o{ PUBLICATION_COMMUNAUTE : "publier (auteur) (0..N)"
+    PUBLICATION_COMMUNAUTE |o--o{ PUBLICATION_COMMUNAUTE : "repondre (0..N)"
 ```

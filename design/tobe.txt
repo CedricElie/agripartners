@@ -47,6 +47,12 @@ AgriPartners est conçue comme une **plateforme pure d'échange d'informations e
 * **Traçabilité & Certification Qualité :** Passeport numérique par QR code et certificats qualité chaînés par hash SHA-256 local pour sécuriser la confiance avant tout échange physique.
 * **Double Confirmation de Livraison & Réputation :** Suivi de la bonne exécution logistique et système de notation sur 5 étoiles entre partenaires réels.
 
+### Réseau Professionnel B2B & Communautés Agricoles (AgriNetwork)
+Au-delà des échanges ponctuels par lot, AgriPartners structure des relations durables entre maillons de la chaîne de valeur :
+* **Connexions Partenaires & Messagerie Directe :** Carnet de partenaires de confiance (invitations mutuelles) ouvrant un canal de messagerie directe entre acteurs réguliers.
+* **Annuaire & Abonnements :** Découverte d'acteurs vérifiés par rôle, bassin et spécialité, avec abonnements aux producteurs, coopératives, experts ou filières.
+* **Communautés Thématiques & Régionales :** Forums par filière et par région dédiés à l'entraide technique, aux alertes de marché et à l'agrégation de besoins collectifs (intrants, transport groupé).
+
 ---
 
 ## 3. Positionnement & Perspectives de Pérennité (Sans Commission sur Transactions)

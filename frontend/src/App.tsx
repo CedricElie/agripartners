@@ -13,6 +13,7 @@ import CooperativeIndex from './cooperative/index';
 import BlogIndex from './blog/BlogIndex';
 import AdminPage from './admin/AdminPage';
 import ArticlePage from './blog/ArticlePage';
+import NetworkPage from './network/NetworkPage';
 interface Lot {
   id_lot: string;
   id_utilisateur?: string;
@@ -402,6 +403,20 @@ function App() {
   if ((currentPath === '/admin' || currentPath === '/admin/') && user && isAdminUser) {
     return <AdminPage user={user} onLogout={handleLogout} onBack={() => { window.location.href = '/'; }} />;
   }
+  if ((currentPath === '/network' || currentPath === '/network/') && user && token) {
+    return (
+      <NetworkPage
+        user={user}
+        onLogout={handleLogout}
+        onBack={() => { window.location.href = '/'; }}
+        onProfileUpdated={(updatedFields) => {
+          const merged = { ...user, ...updatedFields };
+          setUser(merged);
+          localStorage.setItem('agp_user', JSON.stringify(merged));
+        }}
+      />
+    );
+  }
 
   // ==========================================================================
   // RENDER: GUEST AUTHENTICATION PORTAL
@@ -438,7 +453,7 @@ function App() {
             alignItems: 'center',
             overflow: 'hidden'
           }}>
-            <div style={{ fontWeight: 'bold', color: '#10b981', marginRight: '2.5rem', whiteSpace: 'nowrap', fontSize: '1.1rem', letterSpacing: '2px' }}>
+            <div style={{ fontWeight: 'bold', color: '#e9f1ec', marginRight: '2.5rem', whiteSpace: 'nowrap', fontSize: '1rem', letterSpacing: '1.5px' }}>
               LA RÉDACTION
             </div>
             <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -735,6 +750,11 @@ function App() {
               </a>
             </li>
             <li>
+              <a href="/network" className="menu-item">
+                <span>🤝</span> Réseau B2B
+              </a>
+            </li>
+            <li>
               <a href="#" className="menu-item">
                 <span>💬</span> Tchat Coopérative
               </a>
@@ -829,8 +849,8 @@ function App() {
                               style={{ 
                                 padding: '5px 12px', 
                                 fontSize: '0.75rem', 
-                                borderRadius: '8px',
-                                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                                borderRadius: '5px',
+                                background: '#a16207',
                                 boxShadow: 'none'
                               }}
                               onClick={() => simulateAudit(lot.id_lot)}

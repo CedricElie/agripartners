@@ -3,7 +3,7 @@ import AcheteurPage from '../shared/AcheteurPage';
 import type { RoleConfig } from '../shared/AcheteurPage';
 
 const config: RoleConfig = {
-  brandColor: '#2563eb',
+  brandColor: '#1b4332',
   label: 'Grossiste',
   icon: 'bi-building',
   badge: 'GSS',

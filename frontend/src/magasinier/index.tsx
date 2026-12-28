@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
+import NetworkNavAlerts from '../shared/NetworkNavAlerts';
 
 interface MagasinierIndexProps {
   user: any;
@@ -22,7 +23,7 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
   const [formCapacite, setFormCapacite] = useState('');
   const [formAdresse, setFormAdresse] = useState('');
 
-  const brandColor = '#d97706'; // Amber/Warehouse
+  const brandColor = '#1b4332'; // Forest Green (Unified Corporate Palette)
 
   const showNotif = (msg: string, ok = true) => {
     setNotification({ msg, ok });
@@ -150,7 +151,7 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
   return (
     <div className="min-vh-100 bg-light" style={{ fontFamily: "'Inter', sans-serif" }}>
       {/* NAVBAR */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#78350f' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="#">
             <i className="bi bi-building text-warning fs-3 me-2"></i>
@@ -162,13 +163,18 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
           </div>
 
           <div className="d-flex align-items-center ms-auto">
-            <div className="text-white me-4 fs-5" style={{ cursor: 'pointer' }}>
-              <i className="bi bi-bell-fill position-relative">
-                <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.55rem' }}>
-                  {activeStocks.length}
-                </span>
-              </i>
-            </div>
+            <a
+              href="/network"
+              className="btn btn-warning text-dark btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill me-1"></i>
+              Réseau B2B
+            </a>
+
+            <NetworkNavAlerts
+              extraAlertsCount={activeStocks.length}
+              extraAlertsLabel="lot(s) actuellement en stock"
+            />
 
             <div className="text-white d-flex align-items-center" style={{ cursor: 'pointer' }} data-bs-toggle="modal" data-bs-target="#userProfileModal">
               <i className="bi bi-person-circle fs-4 me-2"></i>
@@ -244,9 +250,9 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
                 {[
                   { icon: 'bi-building', label: 'Entrepôts', value: totalEntrepots, color: '#78350f' },
                   { icon: 'bi-box-fill', label: 'Capacité totale', value: `${totalCapacite.toLocaleString()} kg`, color: brandColor },
-                  { icon: 'bi-check-circle-fill', label: 'Disponible', value: `${totalDisponible.toLocaleString()} kg`, color: '#10b981' },
+                  { icon: 'bi-check-circle-fill', label: 'Disponible', value: `${totalDisponible.toLocaleString()} kg`, color: '#1b4332' },
                   { icon: 'bi-pie-chart-fill', label: 'Occupation', value: `${tauxOccupation}%`, color: tauxOccupation > 80 ? '#ef4444' : '#3b82f6' },
-                  { icon: 'bi-archive-fill', label: 'Lots stockés', value: activeStocks.length, color: '#7c3aed' },
+                  { icon: 'bi-archive-fill', label: 'Lots stockés', value: activeStocks.length, color: '#1f2937' },
                   { icon: 'bi-arrow-up-right-circle', label: 'Lots sortis', value: allStocks.filter((s: any) => s.date_sortie).length, color: '#6b7280' }
                 ].map((stat, i) => (
                   <div className="col-md-4 col-lg-2" key={i}>
@@ -265,7 +271,7 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
                   <h5 className="fw-bold mt-4 mb-3"><i className="bi bi-clock-history me-2"></i>Stocks actifs</h5>
                   <div className="table-responsive">
                     <table className="table table-hover bg-white rounded-4 shadow-sm overflow-hidden">
-                      <thead style={{ backgroundColor: '#78350f', color: '#fff' }}>
+                      <thead style={{ backgroundColor: '#1f2937', color: '#fff' }}>
                         <tr>
                           <th>Lot (Variété)</th>
                           <th>Propriétaire</th>
@@ -356,7 +362,7 @@ const MagasinierIndex: React.FC<MagasinierIndexProps> = ({ user, onLogout, lots,
                     const dispo = Number(e.capacite_volume_disponible);
                     const occupe = cap - dispo;
                     const pct = cap > 0 ? Math.round((occupe / cap) * 100) : 0;
-                    const barColor = pct > 80 ? '#ef4444' : pct > 50 ? '#f59e0b' : '#10b981';
+                    const barColor = pct > 80 ? '#991b1b' : pct > 50 ? '#a16207' : '#1b4332';
                     const lotsStockes = (e.lots || []).filter((s: any) => !s.date_sortie);
                     return (
                       <div className="col-md-6 col-lg-4" key={e.id_entrepot}>

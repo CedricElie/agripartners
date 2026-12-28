@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
+import NetworkNavAlerts from '../shared/NetworkNavAlerts';
 
 interface Article {
   id_article: string;
@@ -343,7 +344,7 @@ export default function ExpertIndex({ user, onLogout }: any) {
 
   return (
     <div className="producteur-module min-vh-100 bg-light">
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#10b981' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="#">
             <i className="bi bi-journal-text me-2"></i>
@@ -359,6 +360,16 @@ export default function ExpertIndex({ user, onLogout }: any) {
           </div>
 
           <div className="d-flex align-items-center ms-auto">
+            <a
+              href="/network"
+              className="btn btn-light text-success btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill me-1"></i>
+              Réseau B2B
+            </a>
+
+            <NetworkNavAlerts />
+
             {/* Profil Utilisateur */}
             <div 
               className="text-white me-4 d-flex align-items-center"
@@ -572,7 +583,7 @@ export default function ExpertIndex({ user, onLogout }: any) {
                               onMouseEnter={(e) => {
                                 e.currentTarget.style.backgroundColor = '#f8f9fa';
                                 const titleEl = e.currentTarget.querySelector('.article-title');
-                                if (titleEl) (titleEl as HTMLElement).style.color = '#10b981';
+                                if (titleEl) (titleEl as HTMLElement).style.color = '#1b4332';
                               }}
                               onMouseLeave={(e) => {
                                 e.currentTarget.style.backgroundColor = 'transparent';

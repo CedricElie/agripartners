@@ -5,7 +5,7 @@ import type { RoleConfig } from '../shared/AcheteurPage';
 // Le Transformateur (Magasinier dans le modèle) voit tous les lots agricoles
 // pour son sourcing industriel en circuit court
 const config: RoleConfig = {
-  brandColor: '#7c3aed',
+  brandColor: '#1b4332',
   label: 'Transformateur',
   icon: 'bi-gear-wide-connected',
   badge: 'Processor',

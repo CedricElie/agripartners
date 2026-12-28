@@ -24,6 +24,9 @@ model Utilisateur {
   statut_compte         String      @default("Incomplet") @db.VarChar(20)
   is_admin              Boolean     @default(false)
   localite              String?     @db.VarChar(100)
+  bio_professionnelle   String?     @db.Text
+  specialites           String?     @db.VarChar(255)
+  visible_annuaire      Boolean     @default(true)
   solde_portefeuille    Decimal     @default(0.00) @db.Decimal(12, 2)
   localisation_latitude  Decimal?    @db.Decimal(9, 6)
   localisation_longitude Decimal?    @db.Decimal(9, 6)
@@ -45,6 +48,15 @@ model Utilisateur {
   commentairesArticles  CommentaireArticle[]
   bids                  Bid[]
   messages              MessageTchat[]
+  connexionsDemandees   ConnexionPartenaire[] @relation("ConnexionDemandeur")
+  connexionsRecues      ConnexionPartenaire[] @relation("ConnexionDestinataire")
+  abonnementsEmis       AbonnementReseau[] @relation("AbonnementAbonne")
+  abonnesRecus          AbonnementReseau[] @relation("AbonnementCibleUser")
+  messagesDirectsEnvoyes MessageDirect[] @relation("MessageDirectExpediteur")
+  messagesDirectsRecus  MessageDirect[] @relation("MessageDirectDestinataire")
+  communautesCreees     Communaute[] @relation("CommunauteCreateur")
+  adhesionsCommunautes  MembreCommunaute[]
+  publicationsCommunaute PublicationCommunaute[]
 
   @@map("utilisateur")
 }
@@ -61,6 +73,7 @@ model Cooperative {
 
   // Relations
   adherents          Adherer[]
+  abonnes            AbonnementReseau[]
 
   @@map("cooperative")
 }
@@ -459,4 +472,133 @@ model CommentaireArticle {
   auteur           Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
 
   @@map("commentaire_article")
+}
+
+// =============================================================================
+// 23. Model : ConnexionPartenaire (AgriNetwork - Partenariats B2B)
+// =============================================================================
+model ConnexionPartenaire {
+  id_connexion       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_demandeur       String    @db.Uuid
+  id_destinataire    String    @db.Uuid
+  statut_connexion   String    @default("En attente") @db.VarChar(20)
+  message_invitation String?   @db.VarChar(300)
+  date_demande       DateTime  @default(now()) @db.Timestamp(6)
+  date_reponse       DateTime? @db.Timestamp(6)
+
+  // Relations
+  demandeur          Utilisateur @relation("ConnexionDemandeur", fields: [id_demandeur], references: [id_utilisateur], onDelete: Cascade)
+  destinataire       Utilisateur @relation("ConnexionDestinataire", fields: [id_destinataire], references: [id_utilisateur], onDelete: Cascade)
+  messagesDirects    MessageDirect[]
+
+  @@index([id_demandeur, statut_connexion])
+  @@index([id_destinataire, statut_connexion])
+  @@map("connexion_partenaire")
+}
+
+// =============================================================================
+// 24. Model : AbonnementReseau (AgriNetwork - Suivi Acteur / Coop / Filière)
+// =============================================================================
+model AbonnementReseau {
+  id_abonnement        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_abonne            String   @db.Uuid
+  type_cible           String   @db.VarChar(20)
+  id_cible_utilisateur String?  @db.Uuid
+  id_cible_cooperative String?  @db.Uuid
+  filiere_culture      String?  @db.VarChar(100)
+  region_cible         String?  @db.VarChar(100)
+  date_abonnement      DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  abonne               Utilisateur  @relation("AbonnementAbonne", fields: [id_abonne], references: [id_utilisateur], onDelete: Cascade)
+  cibleUtilisateur     Utilisateur? @relation("AbonnementCibleUser", fields: [id_cible_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  cibleCooperative     Cooperative? @relation(fields: [id_cible_cooperative], references: [id_cooperative], onDelete: Cascade)
+
+  @@index([id_abonne])
+  @@map("abonnement_reseau")
+}
+
+// =============================================================================
+// 25. Model : MessageDirect (AgriNetwork - Messagerie Directe Partenaires)
+// =============================================================================
+model MessageDirect {
+  id_message_direct String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_connexion      String   @db.Uuid
+  id_expediteur     String   @db.Uuid
+  id_destinataire   String   @db.Uuid
+  contenu_texte     String   @db.Text
+  lu                Boolean  @default(false)
+  date_envoi        DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  connexion         ConnexionPartenaire @relation(fields: [id_connexion], references: [id_connexion], onDelete: Cascade)
+  expediteur        Utilisateur         @relation("MessageDirectExpediteur", fields: [id_expediteur], references: [id_utilisateur], onDelete: Cascade)
+  destinataire      Utilisateur         @relation("MessageDirectDestinataire", fields: [id_destinataire], references: [id_utilisateur], onDelete: Cascade)
+
+  @@index([id_connexion, date_envoi])
+  @@index([id_destinataire, lu])
+  @@map("message_direct")
+}
+
+// =============================================================================
+// 26. Model : Communaute (AgriNetwork - Forums Thématiques & Régionaux)
+// =============================================================================
+model Communaute {
+  id_communaute  String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_createur    String   @db.Uuid
+  nom_communaute String   @unique @db.VarChar(150)
+  description    String?  @db.Text
+  filiere_theme  String   @db.VarChar(100)
+  region         String?  @db.VarChar(100)
+  type_acces     String   @default("Publique") @db.VarChar(20)
+  date_creation  DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  createur       Utilisateur             @relation("CommunauteCreateur", fields: [id_createur], references: [id_utilisateur], onDelete: Restrict)
+  membres        MembreCommunaute[]
+  publications   PublicationCommunaute[]
+
+  @@index([filiere_theme, region])
+  @@map("communaute")
+}
+
+// =============================================================================
+// 27. Model : MembreCommunaute (Table associative N:N Communauté <-> Utilisateur)
+// =============================================================================
+model MembreCommunaute {
+  id_communaute  String   @db.Uuid
+  id_utilisateur String   @db.Uuid
+  role_membre    String   @default("Membre") @db.VarChar(20)
+  date_adhesion  DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  communaute     Communaute  @relation(fields: [id_communaute], references: [id_communaute], onDelete: Cascade)
+  utilisateur    Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+
+  @@id([id_communaute, id_utilisateur])
+  @@map("membre_communaute")
+}
+
+// =============================================================================
+// 28. Model : PublicationCommunaute (Posts, Q&A, Besoins Groupés & Réponses)
+// =============================================================================
+model PublicationCommunaute {
+  id_publication        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_communaute         String   @db.Uuid
+  id_auteur             String   @db.Uuid
+  id_publication_parent String?  @db.Uuid
+  type_publication      String   @default("Discussion") @db.VarChar(30)
+  titre                 String?  @db.VarChar(200)
+  contenu               String   @db.Text
+  date_publication      DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  communaute            Communaute             @relation(fields: [id_communaute], references: [id_communaute], onDelete: Cascade)
+  auteur                Utilisateur            @relation(fields: [id_auteur], references: [id_utilisateur], onDelete: Cascade)
+  parent                PublicationCommunaute? @relation("PublicationReponses", fields: [id_publication_parent], references: [id_publication], onDelete: Cascade)
+  reponses              PublicationCommunaute[] @relation("PublicationReponses")
+
+  @@index([id_communaute, date_publication])
+  @@index([id_publication_parent])
+  @@map("publication_communaute")
 }

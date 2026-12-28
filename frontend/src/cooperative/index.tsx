@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
+import NetworkNavAlerts from '../shared/NetworkNavAlerts';
 
 interface CooperativeIndexProps {
   user: any;
@@ -326,7 +327,7 @@ const CooperativeIndex: React.FC<CooperativeIndexProps> = ({ user, onLogout, lot
   return (
     <div className="min-vh-100 bg-light" style={{ fontFamily: "'Inter', sans-serif" }}>
       {/* NAVBAR */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#6b21a8' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="#">
             <i className="bi bi-diagram-3 text-warning fs-3 me-2"></i>
@@ -341,6 +342,16 @@ const CooperativeIndex: React.FC<CooperativeIndexProps> = ({ user, onLogout, lot
           </div>
 
           <div className="d-flex align-items-center ms-auto">
+            <a
+              href="/network"
+              className="btn btn-warning text-dark btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill me-1"></i>
+              Réseau B2B
+            </a>
+
+            <NetworkNavAlerts />
+
             <div 
               className="text-white me-4 d-flex align-items-center"
               style={{ cursor: 'pointer' }}

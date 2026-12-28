@@ -187,7 +187,7 @@ export default function ArticlePage({ user, onLogout }: { user?: BlogUser | null
   return (
     <div className="min-vh-100 bg-light">
       {/* =================== NAVBAR UNIFIÉE =================== */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#10b981' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
         <div className="container-fluid px-4">
           <a className="navbar-brand fw-bold d-flex align-items-center" href="/blog">
             <i className="bi bi-arrow-left me-2"></i>
@@ -395,7 +395,7 @@ export default function ArticlePage({ user, onLogout }: { user?: BlogUser | null
                               className="d-flex align-items-center justify-content-center rounded-circle text-white fw-bold flex-shrink-0 shadow-sm"
                               style={{ 
                                 width: '42px', height: '42px', fontSize: '0.9rem',
-                                background: 'linear-gradient(135deg, #10b981, #059669)'
+                                background: '#1b4332'
                               }}
                             >
                               {c.auteur?.prenom?.[0]}{c.auteur?.nom?.[0]}

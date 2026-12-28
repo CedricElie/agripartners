@@ -36,7 +36,7 @@ Pour exposer proprement l'application en dehors de la VM, nous avons mis en plac
 2. **PostgreSQL Natif (Hôte VM)** :
    - L'instance native de PostgreSQL a été configurée dans `postgresql.conf` et `pg_hba.conf` pour autoriser les connexions authentifiées depuis le réseau bridge Docker.
    - La base de données `agripartners_db` a été créée pour l'utilisateur applicatif configuré via `.env`.
-   - Le modèle logique physique complet (MPD) de **19 tables** (plateforme d'information et de mise en relation sans flux financiers ni paiement), indexations, fonctions, et procédures stockées de certification a été exécuté et scellé.
+   - Le modèle logique physique complet (MPD) de **25 tables** (plateforme d'information, de mise en relation et de réseau B2B AgriNetwork sans flux financiers ni paiement), indexations, fonctions, et procédures stockées de certification a été conçu et documenté.
    
 3. **Firewalld & Routage NAT (Gotcha CentOS/RHEL 9)** :
    - Le pare-feu local (`firewalld`) a été configuré pour autoriser explicitement le trafic HTTP sur le port **80**.

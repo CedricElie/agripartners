@@ -8,6 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { registerNetworkRoutes } from './network';
 
 dotenv.config();
 
@@ -205,6 +206,9 @@ app.get('/api/auth/me', async (req, res) => {
       type_acteur: user.type_acteur,
       is_admin: user.is_admin,
       localite: user.localite,
+      bio_professionnelle: user.bio_professionnelle,
+      specialites: user.specialites,
+      visible_annuaire: user.visible_annuaire,
       solde_portefeuille: user.solde_portefeuille
     });
   } catch (error) {
@@ -430,7 +434,7 @@ const authenticateToken = (req: any, res: any, next: any) => {
   const token = authHeader && authHeader.split(' ')[1];
   if (!token) return res.status(401).json({ error: 'Accès refusé. Token manquant.' });
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { id_utilisateur: string, type_acteur: string, is_admin: boolean };
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as { id_utilisateur: string, type_acteur: string, is_admin: boolean };
     req.user = decoded;
     next();
   } catch (err) {
@@ -1624,29 +1628,66 @@ server.on('upgrade', (request, socket, head) => {
   }
 });
 
+// Authenticated WebSocket registry by userId for real-time AgriNetwork DM delivery
+const userSockets = new Map<string, Set<WebSocket>>();
+
+const notifyUser = (userId: string, event: Record<string, unknown>) => {
+  const sockets = userSockets.get(userId);
+  if (!sockets || sockets.size === 0) return;
+  const serialized = JSON.stringify(event);
+  for (const sock of sockets) {
+    if (sock.readyState === WebSocket.OPEN) {
+      sock.send(serialized);
+    }
+  }
+};
+
 wss.on('connection', (ws: WebSocket) => {
-  console.log('New B2B WebSocket client connected');
+  let authenticatedUserId: string | null = null;
 
   ws.on('message', (message: string) => {
     try {
-      const data = JSON.parse(message);
-      console.log('Received WS message:', data);
-      
-      // Echo message back or broadcast it
+      const data = JSON.parse(String(message));
+
+      // Authenticate WebSocket session via JSON payload (never token in URL)
+      if (data?.type === 'AUTH' && typeof data.token === 'string') {
+        try {
+          const decoded = jwt.verify(data.token, JWT_SECRET, { algorithms: ['HS256'] }) as { id_utilisateur: string };
+          authenticatedUserId = decoded.id_utilisateur;
+          if (!userSockets.has(authenticatedUserId)) {
+            userSockets.set(authenticatedUserId, new Set());
+          }
+          userSockets.get(authenticatedUserId)!.add(ws);
+          ws.send(JSON.stringify({ type: 'AUTH_OK' }));
+        } catch {
+          ws.send(JSON.stringify({ type: 'AUTH_ERROR', message: 'Token invalide.' }));
+          ws.close();
+        }
+        return;
+      }
+
       ws.send(JSON.stringify({
         type: 'ACK',
         payload: 'Message received by AgriPartners central WebSocket server',
-        echo: data
       }));
-    } catch (e) {
+    } catch {
       ws.send(JSON.stringify({ type: 'ERROR', message: 'Invalid JSON payload' }));
     }
   });
 
   ws.on('close', () => {
-    console.log('B2B WebSocket client disconnected');
+    if (authenticatedUserId) {
+      const set = userSockets.get(authenticatedUserId);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) userSockets.delete(authenticatedUserId);
+      }
+    }
   });
 });
+
+// Mount AgriNetwork B2B Networking Routes (ULT-06)
+registerNetworkRoutes(app, { prisma, authenticateToken, notifyUser });
 
 // ============================================================================
 // DATABASE AUTO-SEEDER

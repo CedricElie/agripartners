@@ -5,7 +5,7 @@ import type { RoleConfig } from '../shared/AcheteurPage';
 // Le Consommateur final ne voit QUE les lots avec vente_au_detail = true
 // (règle ROG-11 de la conception)
 const config: RoleConfig = {
-  brandColor: '#0891b2',
+  brandColor: '#1b4332',
   label: 'Consommateur',
   icon: 'bi-basket2-fill',
   badge: 'CNS',

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import UserProfileModal from './UserProfileModal';
 import GlobalSearchBar from './GlobalSearchBar';
 import LotDetailsModal from './LotDetailsModal';
+import NetworkNavAlerts from './NetworkNavAlerts';
 
 // ============================================================================
 // TYPES
@@ -399,13 +400,17 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
           </div>
 
           <div className="d-flex align-items-center ms-auto gap-3">
-            {/* Cloche */}
-            <i className="bi bi-bell-fill text-white fs-5 position-relative">
-              <span
-                className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
-                style={{ fontSize: '0.55rem' }}
-              >0</span>
-            </i>
+            {/* Réseau B2B */}
+            <a
+              href="/network"
+              className="btn btn-light text-dark btn-sm fw-bold rounded-pill px-3 d-flex align-items-center"
+            >
+              <i className="bi bi-people-fill text-success me-1"></i>
+              Réseau B2B
+            </a>
+
+            {/* Messages & Notifications actionnables */}
+            <NetworkNavAlerts />
 
             {/* Nom utilisateur */}
             <div 
@@ -702,7 +707,7 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                   ) : (
                     <div className="d-flex flex-column gap-3">
                       {myBids.map((bid: any) => {
-                        const statusColors: Record<string, string> = { 'En attente': '#f59e0b', 'Accepté': '#10b981', 'Refusé': '#ef4444', 'Expiré': '#6b7280' };
+                        const statusColors: Record<string, string> = { 'En attente': '#a16207', 'Accepté': '#1b4332', 'Refusé': '#991b1b', 'Expiré': '#52606d' };
                         const statusIcons: Record<string, string> = { 'En attente': 'bi-hourglass-split', 'Accepté': 'bi-check-circle-fill', 'Refusé': 'bi-x-circle-fill', 'Expiré': 'bi-clock-history' };
                         return (
                           <div
@@ -785,7 +790,7 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                       <div className="bg-light p-2 border-bottom small d-flex justify-content-between">
                         <span><i className="bi bi-tag me-1"></i>Prix proposé: <strong>{Number(activeChatBid.prix_unitaire_propose).toLocaleString()} {activeChatBid.devise}</strong></span>
                         <span><i className="bi bi-box me-1"></i>Quantité: <strong>{Number(activeChatBid.quantite_proposee)} {activeChatBid.lot?.unite_mesure}s</strong></span>
-                        <span className="badge" style={{ backgroundColor: activeChatBid.statut_bid === 'Accepté' ? '#10b981' : activeChatBid.statut_bid === 'Refusé' ? '#ef4444' : '#f59e0b', color: '#fff' }}>
+                        <span className="badge" style={{ backgroundColor: activeChatBid.statut_bid === 'Accepté' ? '#1b4332' : activeChatBid.statut_bid === 'Refusé' ? '#991b1b' : '#a16207', color: '#fff' }}>
                           {activeChatBid.statut_bid}
                         </span>
                       </div>
@@ -879,8 +884,8 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                     const statusMap: Record<string, { color: string; icon: string; label: string }> = {
                       'Initiée': { color: '#f59e0b', icon: 'bi-hourglass-split', label: 'En attente de confirmation' },
                       'Confirmée': { color: '#3b82f6', icon: 'bi-check2-circle', label: 'Confirmée' },
-                      'Livrée & Payée': { color: '#10b981', icon: 'bi-check-circle-fill', label: 'Livrée & Payée' },
-                      'Clôturée': { color: '#10b981', icon: 'bi-check-circle-fill', label: 'Clôturée' },
+                      'Livrée & Payée': { color: '#1b4332', icon: 'bi-check-circle-fill', label: 'Livrée & Payée' },
+                      'Clôturée': { color: '#1b4332', icon: 'bi-check-circle-fill', label: 'Clôturée' },
                       'En litige': { color: '#ef4444', icon: 'bi-exclamation-triangle-fill', label: 'En litige' }
                     };
                     const st = statusMap[cmd.statut_commande] || { color: '#6b7280', icon: 'bi-question-circle', label: cmd.statut_commande };
@@ -927,10 +932,10 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
 
                           {/* Transport Status Section */}
                           {cmd.trajet && (
-                            <div className="border rounded-3 p-2 mb-2" style={{ borderColor: cmd.trajet.statut_transport === 'Affecté' ? '#10b981' : '#f59e0b', borderWidth: '2px' }}>
+                            <div className="border rounded-3 p-2 mb-2" style={{ borderColor: cmd.trajet.statut_transport === 'Affecté' ? '#1b4332' : '#a16207', borderWidth: '1px' }}>
                               <div className="small fw-bold mb-1">
-                                <i className="bi bi-truck me-1" style={{ color: cmd.trajet.statut_transport === 'Affecté' ? '#10b981' : '#f59e0b' }}></i>
-                                Transport : <span style={{ color: cmd.trajet.statut_transport === 'Affecté' ? '#10b981' : '#f59e0b' }}>{cmd.trajet.statut_transport}</span>
+                                <i className="bi bi-truck me-1" style={{ color: cmd.trajet.statut_transport === 'Affecté' ? '#1b4332' : '#a16207' }}></i>
+                                Transport : <span style={{ color: cmd.trajet.statut_transport === 'Affecté' ? '#1b4332' : '#a16207' }}>{cmd.trajet.statut_transport}</span>
                               </div>
                               <div className="small text-muted">
                                 <div><i className="bi bi-geo-alt me-1"></i>{cmd.trajet.lieu_chargement} → {cmd.trajet.lieu_livraison}</div>
@@ -1253,7 +1258,7 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                 <div className="d-flex flex-column gap-3">
                   {candidaturesTrajet.map((c: any, idx: number) => {
                     const transporteur = c.vehicule?.proprietaire;
-                    const statusColors: Record<string, string> = { 'En attente': '#f59e0b', 'Acceptée': '#10b981', 'Refusée': '#ef4444' };
+                    const statusColors: Record<string, string> = { 'En attente': '#a16207', 'Acceptée': '#1b4332', 'Refusée': '#991b1b' };
                     return (
                       <div key={idx} className="card border-0 shadow-sm rounded-4">
                         <div className="card-body p-3">

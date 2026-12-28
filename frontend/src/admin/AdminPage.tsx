@@ -162,21 +162,21 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
   const totalCount = activeTab === 'users' ? users.length : activeTab === 'lots' ? lots.length : activeTab === 'commandes' ? commandes.length : articles.length;
 
   const typeColors: Record<string, string> = {
-    'Agriculteur': '#16a34a', 'Grossiste': '#2563eb', 'Détaillant': '#dc2626',
-    'Magasinier': '#d97706', 'Transformateur': '#7c3aed', 'Transporteur': '#0d9488',
-    'Consommateur': '#0891b2', 'Expert': '#ca8a04', 'Coopérative': '#9333ea',
-    'Boutique': '#e11d48', 'Banque': '#475569', 'Prestataire': '#64748b',
-    'Propriétaire': '#1e40af', 'Enthousiaste': '#a855f7'
+    'Agriculteur': '#1b4332', 'Grossiste': '#1f2937', 'Détaillant': '#374151',
+    'Magasinier': '#4b5563', 'Transformateur': '#1f2937', 'Transporteur': '#374151',
+    'Consommateur': '#4b5563', 'Expert': '#1b4332', 'Coopérative': '#1b4332',
+    'Boutique': '#374151', 'Banque': '#4b5563', 'Prestataire': '#4b5563',
+    'Propriétaire': '#374151', 'Enthousiaste': '#52606d'
   };
 
   // =====================================================================
   // MENU CONFIG
   // =====================================================================
   const menuItems: { key: Tab; icon: string; label: string; count: number; color: string }[] = [
-    { key: 'users', icon: 'bi-people-fill', label: 'Utilisateurs', count: users.length, color: '#6366f1' },
-    { key: 'lots', icon: 'bi-box-seam-fill', label: 'Produits / Lots', count: lots.length, color: '#10b981' },
-    { key: 'commandes', icon: 'bi-cart-fill', label: 'Commandes', count: commandes.length, color: '#f59e0b' },
-    { key: 'articles', icon: 'bi-journal-richtext', label: 'Articles Blog', count: articles.length, color: '#ec4899' },
+    { key: 'users', icon: 'bi-people-fill', label: 'Utilisateurs', count: users.length, color: '#1b4332' },
+    { key: 'lots', icon: 'bi-box-seam-fill', label: 'Produits / Lots', count: lots.length, color: '#1b4332' },
+    { key: 'commandes', icon: 'bi-cart-fill', label: 'Commandes', count: commandes.length, color: '#1b4332' },
+    { key: 'articles', icon: 'bi-journal-richtext', label: 'Articles Blog', count: articles.length, color: '#1b4332' },
   ];
 
   const activeMenu = menuItems.find(m => m.key === activeTab)!;
@@ -202,7 +202,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
           {!sidebarCollapsed && (
             <div>
               <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <i className="bi bi-shield-lock-fill" style={{ color: '#6366f1' }}></i>
+                <i className="bi bi-shield-lock-fill" style={{ color: '#e9f1ec' }}></i>
                 Admin Panel
               </div>
               <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '4px' }}>AgriPartners</div>
@@ -253,7 +253,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
         <div style={{ padding: sidebarCollapsed ? '12px 8px' : '16px 16px', borderTop: '1px solid #1e293b' }}>
           {!sidebarCollapsed && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#6366f120', color: '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.8rem' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '6px', backgroundColor: '#1b4332', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: '0.8rem' }}>
                 {user.prenom?.[0]}{user.nom?.[0]}
               </div>
               <div>
@@ -382,10 +382,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
                       <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{new Date(u.date_inscription).toLocaleDateString('fr-FR')}</td>
                       <td className="text-center">
                         <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
-                          <button className="btn btn-sm rounded-pill px-2" style={{ backgroundColor: '#6366f115', color: '#6366f1', border: '1px solid #6366f130' }} title="Modifier" onClick={() => setEditingUser({ ...u })}>
+                          <button className="btn btn-sm px-2" style={{ backgroundColor: '#f5f6f4', color: '#1f2937', border: '1px solid #d8dee4' }} title="Modifier" onClick={() => setEditingUser({ ...u })}>
                             <i className="bi bi-pencil"></i>
                           </button>
-                          <button className="btn btn-sm rounded-pill px-2" style={{ backgroundColor: u.statut_compte === 'Actif' ? '#f59e0b15' : '#10b98115', color: u.statut_compte === 'Actif' ? '#f59e0b' : '#10b981', border: `1px solid ${u.statut_compte === 'Actif' ? '#f59e0b30' : '#10b98130'}` }} title={u.statut_compte === 'Actif' ? 'Désactiver' : 'Réactiver'} onClick={() => deactivateUser(u)}>
+                          <button className="btn btn-sm px-2" style={{ backgroundColor: u.statut_compte === 'Actif' ? '#fbf5e6' : '#e9f1ec', color: u.statut_compte === 'Actif' ? '#a16207' : '#1b4332', border: `1px solid ${u.statut_compte === 'Actif' ? '#e6d5a8' : '#b7d3c3'}` }} title={u.statut_compte === 'Actif' ? 'Désactiver' : 'Réactiver'} onClick={() => deactivateUser(u)}>
                             <i className={`bi ${u.statut_compte === 'Actif' ? 'bi-pause-circle' : 'bi-play-circle'}`}></i>
                           </button>
                           <button className="btn btn-sm rounded-pill px-2" style={{ backgroundColor: '#ef444415', color: '#ef4444', border: '1px solid #ef444430' }} title="Supprimer" onClick={() => deleteUser(u.id_utilisateur, `${u.prenom} ${u.nom}`)}>
@@ -409,7 +409,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
           <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div className="table-responsive">
               <table className="table table-hover mb-0 align-middle" style={{ fontSize: '0.88rem' }}>
-                <thead style={{ backgroundColor: '#064e3b', color: '#d1fae5' }}>
+                <thead style={{ backgroundColor: '#1f2937', color: '#f5f6f4' }}>
                   <tr>
                     <th className="px-3">Produit</th>
                     <th>Variété</th>
@@ -434,7 +434,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
                         </td>
                         <td style={{ fontWeight: 600 }}>{l.variete}</td>
                         <td>{Number(l.quantite_disponible).toLocaleString()} {l.unite_mesure}</td>
-                        <td style={{ fontWeight: 600, color: '#10b981' }}>{Number(l.prix_unitaire).toLocaleString()} {l.devise}</td>
+                        <td style={{ fontWeight: 600, color: '#1b4332' }}>{Number(l.prix_unitaire).toLocaleString()} {l.devise}</td>
                         <td style={{ fontSize: '0.82rem' }}>{l.proprietaire?.prenom} {l.proprietaire?.nom}</td>
                         <td><span className={`badge rounded-pill ${l.statut_lot === 'Disponible' ? 'bg-success' : l.statut_lot === 'Vendu' ? 'bg-primary' : 'bg-secondary'}`}>{l.statut_lot}</span></td>
                         <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{l.date_recolte ? new Date(l.date_recolte).toLocaleDateString('fr-FR') : '—'}</td>
@@ -460,7 +460,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
           <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div className="table-responsive">
               <table className="table table-hover mb-0 align-middle" style={{ fontSize: '0.88rem' }}>
-                <thead style={{ backgroundColor: '#78350f', color: '#fef3c7' }}>
+                <thead style={{ backgroundColor: '#1f2937', color: '#f5f6f4' }}>
                   <tr>
                     <th className="px-3">ID Commande</th>
                     <th>Acheteur</th>
@@ -499,7 +499,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
                         <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{new Date(c.date_creation).toLocaleDateString('fr-FR')}</td>
                         <td className="text-center">
                           <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
-                            <button className="btn btn-sm rounded-pill px-2" style={{ backgroundColor: '#6366f115', color: '#6366f1', border: '1px solid #6366f130' }} title="Modifier statut" onClick={() => setEditingCmd({ ...c })}>
+                            <button className="btn btn-sm px-2" style={{ backgroundColor: '#f5f6f4', color: '#1f2937', border: '1px solid #d8dee4' }} title="Modifier statut" onClick={() => setEditingCmd({ ...c })}>
                               <i className="bi bi-pencil"></i>
                             </button>
                             <button className="btn btn-sm rounded-pill px-2" style={{ backgroundColor: '#ef444415', color: '#ef4444', border: '1px solid #ef444430' }} title="Supprimer" onClick={() => deleteCommande(c.id_commande)}>
@@ -524,7 +524,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
           <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div className="table-responsive">
               <table className="table table-hover mb-0 align-middle" style={{ fontSize: '0.88rem' }}>
-                <thead style={{ backgroundColor: '#831843', color: '#fce7f3' }}>
+                <thead style={{ backgroundColor: '#1f2937', color: '#f5f6f4' }}>
                   <tr>
                     <th className="px-3">Titre</th>
                     <th>Auteur</th>
@@ -563,9 +563,9 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
       {/* ================ EDIT USER MODAL ================ */}
       {editingUser && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: '#fff', borderRadius: '20px', maxWidth: '650px', width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
-            <div style={{ backgroundColor: '#0f172a', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h5 style={{ margin: 0, color: '#fff', fontWeight: 700 }}><i className="bi bi-pencil-square me-2" style={{ color: '#6366f1' }}></i>Modifier l'utilisateur</h5>
+          <div style={{ backgroundColor: '#fff', borderRadius: '8px', maxWidth: '650px', width: '90%', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', overflow: 'hidden' }}>
+            <div style={{ backgroundColor: '#1b4332', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h5 style={{ margin: 0, color: '#fff', fontWeight: 600 }}><i className="bi bi-pencil-square me-2"></i>Modifier l'utilisateur</h5>
               <button onClick={() => setEditingUser(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '1.3rem', cursor: 'pointer' }}><i className="bi bi-x-lg"></i></button>
             </div>
             <div style={{ padding: '24px' }}>
@@ -591,7 +591,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
             </div>
             <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button className="btn btn-outline-secondary rounded-pill" onClick={() => setEditingUser(null)}>Annuler</button>
-              <button className="btn rounded-pill px-4 fw-bold text-white" style={{ backgroundColor: '#6366f1' }} onClick={saveUser}><i className="bi bi-check-lg me-2"></i>Enregistrer</button>
+              <button className="btn px-4 fw-semibold text-white" style={{ backgroundColor: '#1b4332' }} onClick={saveUser}><i className="bi bi-check-lg me-2"></i>Enregistrer</button>
             </div>
           </div>
         </div>
@@ -600,8 +600,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
       {/* ================ EDIT COMMANDE MODAL ================ */}
       {editingCmd && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ backgroundColor: '#fff', borderRadius: '20px', maxWidth: '450px', width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
-            <div style={{ backgroundColor: '#78350f', padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ backgroundColor: '#fff', borderRadius: '8px', maxWidth: '450px', width: '90%', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', overflow: 'hidden' }}>
+            <div style={{ backgroundColor: '#1b4332', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h5 style={{ margin: 0, color: '#fff', fontWeight: 700 }}><i className="bi bi-pencil-square me-2" style={{ color: '#fbbf24' }}></i>Modifier la commande</h5>
               <button onClick={() => setEditingCmd(null)} style={{ background: 'none', border: 'none', color: '#fde68a', fontSize: '1.3rem', cursor: 'pointer' }}><i className="bi bi-x-lg"></i></button>
             </div>
@@ -617,7 +617,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ user, onLogout, onBack }) => {
             </div>
             <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button className="btn btn-outline-secondary rounded-pill" onClick={() => setEditingCmd(null)}>Annuler</button>
-              <button className="btn rounded-pill px-4 fw-bold text-white" style={{ backgroundColor: '#f59e0b' }} onClick={saveCommande}><i className="bi bi-check-lg me-2"></i>Enregistrer</button>
+              <button className="btn px-4 fw-semibold text-white" style={{ backgroundColor: '#1b4332' }} onClick={saveCommande}><i className="bi bi-check-lg me-2"></i>Enregistrer</button>
             </div>
           </div>
         </div>

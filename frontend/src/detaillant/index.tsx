@@ -5,7 +5,7 @@ import type { RoleConfig } from '../shared/AcheteurPage';
 // Le Détaillant voit TOUS les lots (pas uniquement vente_au_detail)
 // Les lots B2C sont visuellement mis en valeur (badge "Vente au détail" déjà affiché par AcheteurPage)
 const config: RoleConfig = {
-  brandColor: '#d97706',
+  brandColor: '#1b4332',
   label: 'Détaillant',
   icon: 'bi-shop',
   badge: 'DET',

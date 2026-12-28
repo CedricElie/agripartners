@@ -504,6 +504,89 @@ RÈGLES D'ÉMISSION & RÉSULTATS :
   - Si [Le vendeur a refusé le Bid] :
     -> RS-20.3 : Bid clôturé "Refusé".
 
+
+===============================================================================
+I. PROCESSUS RÉSEAU PROFESSIONNEL B2B (AGRINETWORK)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 21 : Demande, Acceptation ou Blocage de Connexion Partenaire
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-21.1 : Invitation partenaire soumise par un Utilisateur actif (RS-03.1) depuis l'Annuaire ou une fiche acteur
+  - EV-21.2 : Réponse du Destinataire ("Accepter", "Refuser" ou "Bloquer")
+
+SYNCHRONISATION :
+  EV-21.1 (création de la demande) PUIS EV-21.2 (décision du destinataire)
+
+TRAITEMENT / ACTIONS :
+  1. Vérification d'absence de doublon de connexion (A->B ou B->A) et de blocage préalable.
+  2. Enregistrement de `CONNEXION_PARTENAIRE` à l'état "En attente" et notification du destinataire.
+  3. À la réponse : mise à jour du statut ("Acceptee", "Refusee" ou "Bloquee"). Si acceptée, déverrouillage mutuel des coordonnées de contact (`ROG-01`) et ouverture du canal de messagerie directe (`ROG-12`).
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Acceptée] :
+    -> RS-21.1 : Connexion partenaire active, coordonnées partagées et messagerie directe ouverte.
+  - Si [Refusée ou Bloquée] :
+    -> RS-21.2 : Invitation close (ou partenaire bloqué, coupant tout accès direct).
+
+-------------------------------------------------------------------------------
+OPÉRATION 22 : Recherche Annuaire B2B & Abonnement Acteur / Coopérative / Filière
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-22.1 : Requête de recherche Annuaire (filtres rôle, région, spécialité, note minimale) par un Utilisateur actif (RS-03.1)
+  - EV-22.2 : Action "Suivre / S'abonner" sur un acteur, une coopérative ou une filière/région
+
+SYNCHRONISATION :
+  EV-22.1 OU EV-22.2
+
+TRAITEMENT / ACTIONS :
+  1. Filtrage des profils publics opt-in (`visible_annuaire = TRUE` et `statut_compte = 'Complet'`, conforme `ROG-13`) enrichis de leur note moyenne 5 étoiles, sans exposer de PII.
+  2. En cas d'abonnement : insertion dans `ABONNEMENT_RESEAU` et inscription aux flux de notifications ciblées (nouvelles récoltes, nouveaux articles de blog, alertes marché).
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-22.1 : Liste géolocalisée d'acteurs vérifiés retournée.
+    -> RS-22.2 : Abonnement enregistré et alertes de veille activées.
+
+-------------------------------------------------------------------------------
+OPÉRATION 23 : Échange de Messages Directs entre Partenaires Connectés
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-23.1 : Connexion partenaire à l'état "Acceptee" existante (RS-21.1)
+  - EV-23.2 : Message direct rédigé et envoyé par l'un des deux partenaires
+
+SYNCHRONISATION :
+  EV-23.1 ET EV-23.2
+
+TRAITEMENT / ACTIONS :
+  1. Validation stricte du consentement et de l'appartenance à la connexion (`ROG-12`).
+  2. Persistance du message dans `MESSAGE_DIRECT` et diffusion instantanée via WebSocket Gateway.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-23.1 : Message direct délivré en temps réel et notifié au partenaire destinataire.
+
+-------------------------------------------------------------------------------
+OPÉRATION 24 : Animation de Communautés Thématiques / Régionales (Posts & Besoins Groupés)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-24.1 : Création ou adhésion d'un Utilisateur actif (RS-03.1) à une Communauté
+  - EV-24.2 : Soumission d'une publication (`Discussion`, `Question`, `Besoin_Groupe`, `Alerte_Marche`) ou d'une réponse en fil
+
+SYNCHRONISATION :
+  EV-24.1 ET EV-24.2
+
+TRAITEMENT / ACTIONS :
+  1. Vérification des droits d'accès à la communauté (`Publique` ou membre vérifié si `Sur_Invitation`, conforme `ROG-14`).
+  2. Enregistrement dans `PUBLICATION_COMMUNAUTE` (avec lien éventuel vers la publication parente).
+  3. Notification des membres concernés (et alerte aux boutiques/transporteurs locaux en cas de `Besoin_Groupe`).
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-24.1 : Publication ou réponse diffusée dans le fil de la communauté.
+    -> RS-24.2 : Membres notifiés en temps réel.
+
 ===============================================================================
 II. DIAGRAMME DE FLUX DE TRAITEMENTS (MCT Mermaid)
 ===============================================================================
@@ -660,6 +743,27 @@ graph TD
 
     RS201 --> OP07
 
+    %% Processus Réseau Professionnel B2B (AgriNetwork - OP-21 à OP-24)
+    RS031 --> EV221[EV-22.1: Recherche Annuaire / Abonnement]
+    EV221 --> OP22{OP-22: Annuaire & Abonnements}
+    OP22 --> RS221[RS-22.1: Acteurs découverts & Veille active]
+
+    RS221 --> EV211[EV-21.1: Invitation Connexion Partenaire]
+    EV212[EV-21.2: Décision Accepter/Refuser/Bloquer] --> OP21{OP-21: Connexion Partenaire}
+    EV211 --> OP21
+    OP21 -->|Acceptée| RS211[RS-21.1: Partenariat actif & PII partagées]
+    OP21 -->|Refusée/Bloquée| RS212[RS-21.2: Invitation close/bloquée]
+
+    RS211 --> EV231[EV-23.1: Partenariat actif]
+    EV232[EV-23.2: Message direct partenaire] --> OP23{OP-23: Messagerie Directe B2B}
+    EV231 --> OP23
+    OP23 --> RS231[RS-23.1: Message direct temps réel]
+
+    RS031 --> EV241[EV-24.1: Adhésion Communauté]
+    EV242[EV-24.2: Post / Q&A / Besoin Groupé] --> OP24{OP-24: Communautés & Forums}
+    EV241 --> OP24
+    OP24 --> RS241[RS-24.1: Publication & Alertes membres]
+
     %% Style graphique du diagramme
     style OP01 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
     style OP02 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
@@ -681,4 +785,8 @@ graph TD
     style OP18 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
     style OP19 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
     style OP20 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
+    style OP21 fill:#e6fffa,stroke:#0d9488,stroke-width:2px;
+    style OP22 fill:#e6fffa,stroke:#0d9488,stroke-width:2px;
+    style OP23 fill:#e6fffa,stroke:#0d9488,stroke-width:2px;
+    style OP24 fill:#e6fffa,stroke:#0d9488,stroke-width:2px;
 ```
