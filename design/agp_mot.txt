@@ -1,0 +1,243 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                 MODÈLE ORGANISATIONNEL DES TRAITEMENTS (MOT)                #
+#                    [VERSION ENRICHIE - PERSPECTIVES 2026]                   #
+###############################################################################
+
+Ce document présente le Modèle Organisationnel des Traitements (MOT) d'AgriPartners (AGP).
+Conformément à la méthode MERISE, le MOT fait suite au MCT en y intégrant les contraintes 
+d'organisation :
+- **QUI** fait l'action ? (Acteur / Poste de travail).
+- **QUAND** l'action a-t-elle lieu ? (Déclenchement temporel et périodicité).
+- **OÙ** s'exécute-t-elle ? (Poste de travail, Mobile, Entrepôt, Serveur).
+- **COMMENT** s'exécute-t-elle ? (Type de tâche : Manuelle, Automatique, Semi-automatique).
+
+===============================================================================
+I. CONCEPT DE RUPTURE ORGANISATIONNELLE (LES NOTIONS CLÉS DU MOT)
+===============================================================================
+Pour chaque opération conceptuelle issue du MCT, le MOT distingue les phases d'exécution :
+1.  **Tâche Manuelle [M]** : Action purement humaine réalisée dans le monde physique 
+    (ex: récolter, charger un camion, tester l'humidité d'un grain).
+2.  **Tâche Semi-Automatique [S]** : Interaction homme-machine via l'interface 
+    applicative d'AgriPartners (ex: remplir un formulaire d'offre, valider un panier).
+3.  **Tâche Automatique [A]** : Processus logiciel autonome exécuté en arrière-plan 
+    par les serveurs d'AgriPartners (ex: générer un QR code, émettre une alerte IoT, 
+    calculer un itinéraire OSM).
+
+===============================================================================
+II. DÉTAIL DES PROCESSUS ORGANISATIONNELS PAR OPÉRATIONS (MOT PHASÉ)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OP-01 : Inscription Initiale (Création de Compte Minimal)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Temps réel)** :
+    L'utilisateur remplit le formulaire d'inscription (Nom, Prénom, Email, Tél) 
+    et sélectionne son type d'acteur.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification de l'unicité des champs en BDD, génération d'un jeton OTP et 
+    envoi par SMS/Email.
+-   **Phase 3 [S] (Utilisateur, Mobile/Bureau, Temps réel)** :
+    Saisie du code OTP par l'utilisateur pour valider son compte.
+-   **Phase 4 [A] (Système, Serveur, Temps réel)** :
+    Hachage du mot de passe et passage du statut utilisateur à "Incomplet".
+
+-------------------------------------------------------------------------------
+OP-02 : Connexion et Authentification Sécurisée
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Temps réel)** :
+    Saisie des identifiants (Email/Tél + Mot de passe).
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Recherche en BDD, validation cryptographique du hash, génération du token de session JWT.
+-   **Phase 3 [S] (Utilisateur, Mobile/Bureau, Si activé)** :
+    Saisie du code 2FA d'authentification double facteur.
+-   **Phase 4 [A] (Système, Serveur, Temps réel)** :
+    Redirection intelligente vers l'onboarding de complétion de profil ou le Dashboard.
+
+-------------------------------------------------------------------------------
+OP-03 : Complétion du Profil Métier (Spécifique au Secteur d'Activité)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Ponctuel - Premier accès)** :
+    Saisie des documents et données requis selon son type d'acteur (ex: coordonnées GPS de la ferme, immatriculation et capacité des camions, etc.).
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification automatique des formats, insertion dans les tables de profils spécialisés (`AGRICULTEUR`, `TRANSPORTEUR`...) et passage du compte à l'état "Complet / Actif".
+
+-------------------------------------------------------------------------------
+OP-04 : Publication et Enregistrement d'un Lot de Récolte
+-------------------------------------------------------------------------------
+-   **Phase 1 [M] (Agriculteur, Champ, Ponctuel)** :
+    Coupe, tri physique et mise en sacs de la récolte dans l'exploitation agricole.
+-   **Phase 2 [S] (Agriculteur, Mobile GPS, Temps réel sur le terrain)** :
+    Déclaration du lot via l'application mobile (variété, volume estimé en kg, sélection cartographique de la parcelle d'origine).
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Génération du QR code de traçabilité cryptographique et envoi d'une demande d'audit qualité géolocalisée aux inspecteurs de la zone.
+
+-------------------------------------------------------------------------------
+OP-05 : Alerte Épidémiologique IA et Recommandation de Traitement
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Agriculteur, Mobile Photo, Ponctuel)** :
+    Prise de photo d'une feuille malade et envoi du rapport d'anomalie sur le terrain.
+-   **Phase 2 [A] (Système/IA, Serveur Cloud, Asynchrone - Moins de 2 minutes)** :
+    Analyse de reconnaissance visuelle par IA, identification de la maladie, calcul géographique de la zone à risque et mise à jour de la carte épidémiologique OSM.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Envoi de notifications préventives d'alertes aux fermes voisines et aux boutiques d'intrants locales.
+
+-------------------------------------------------------------------------------
+OP-06 : Certification de Qualité par Chaînage de Hash Local
+-------------------------------------------------------------------------------
+-   **Phase 1 [M] (Inspecteur, Laboratoire / Exploitation, Ponctuel)** :
+    Visite physique, prélèvement d'échantillons et tests d'humidité/grade.
+-   **Phase 2 [S] (Inspecteur, Tablette/Mobile, Temps réel)** :
+    Saisie des résultats d'analyses (taux d'humidité, grade A/B/C, pureté).
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Calcul du hash_courant combinant les données du diagnostic et le hash_parent du certificat précédent, enregistrement en base de données et attribution du badge "Premium" sur la fiche du lot sur la marketplace.
+
+
+-------------------------------------------------------------------------------
+OP-07 : Prise de Commande (Mise en Relation et Réservation du Lot)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Acheteur B2B, Bureau/Mobile, Temps réel)** :
+    Sélection des lots certifiés ou standards dans le panier et validation.
+-   **Phase 2 [S] (Vendeur, Mobile, Temps réel)** :
+    Consultation de la proposition et validation finale de mise en relation.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Blocage du stock (statut "Réservé"), génération du Bon de Commande PDF avec coordonnées PII révélées aux deux parties, et émission de la demande de transport.
+
+-------------------------------------------------------------------------------
+OP-08 : Double Confirmation d'Exécution et Clôture B2B
+-------------------------------------------------------------------------------
+-   **Phase 1 [M] (Vendeur & Acheteur, Hors-plateforme, Ponctuel)** :
+    Paiement fiduciaire hors-ligne (Mobile Money, virement bancaire, espèces) et remise physique de la marchandise.
+-   **Phase 2 [S] (Vendeur & Acheteur, Mobile/Bureau, Ponctuel)** :
+    Chaque partie se connecte pour cliquer sur "Confirmer la transaction".
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Vérification de la concordance des déclarations. Si les deux confirment, clôture de la commande, déblocage définitif du stock et mise à jour du score de confiance B2B.
+-   **Phase 4 [S] (Administrateur, Bureau, En cas de litige)** :
+    Si une seule partie valide ou en cas de conflit, ouverture d'un ticket de médiation administrative avec saisie manuelle de la clôture après vérification des reçus.
+
+-------------------------------------------------------------------------------
+OP-09 : Soumission de Disponibilité et Candidature au Transport
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Transporteur, Mobile, Temps réel en déplacement)** :
+    Visualisation des demandes de transport filtrées par localité, sélection du trajet et d'un véhicule disponible de sa flotte, et soumission d'une offre tarifaire dans la devise de son choix (FCFA, EUR, USD).
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification automatique de la compatibilité de charge du véhicule vs lot et enregistrement de la candidature logistique.
+
+-------------------------------------------------------------------------------
+OP-10 : Validation et Planification Logistique (Routage Intelligent)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Acheteur B2B, Bureau/Mobile, Ponctuel)** :
+    Comparaison des offres tarifaires des transporteurs candidats et sélection finale.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Calcul d'itinéraire optimal sur carte OSM, envoi de l'ordre de chargement au magasinier/producteur, et génération d'un code PIN de sécurité de livraison à usage unique.
+
+-------------------------------------------------------------------------------
+OP-11 : Suivi Logistique IoT et Alerte de la Chaîne du Froid
+-------------------------------------------------------------------------------
+-   **Phase 1 [A] (Boîtier IoT connecté, Camion en transit, Périodique - Toutes les 5 min)** :
+    Capture autonome des données de géolocalisation GPS et de température du compartiment, et transmission asynchrone des trames de télémétrie par réseau cellulaire GSM/LoRa.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Stockage des mesures en base de données et comparaison avec le seuil critique du produit. Si dépassement : envoi instantané d'une alerte Push/SMS de rupture thermique à l'Acheteur B2B et à l'Assureur.
+
+-------------------------------------------------------------------------------
+OP-12 : Réservation de Consultation Agronomique Premium
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Agriculteur, Mobile, Ponctuel)** :
+    Sélection d'un créneau dans l'agenda d'un expert disponible.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Génération automatique d'une salle de visioconférence WebRTC sécurisée intégrée, et envoi des modalités de règlement hors-ligne pour la consultation.
+
+-------------------------------------------------------------------------------
+OP-13 : Rédaction et Publication d'un Article Technique (Blog)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Expert, Ordinateur, Ponctuel)** :
+    Rédaction de l'article technique sur son CMS (Titre, contenu, images, association de cultures cibles).
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Indexation de l'article sur la section Blog de la plateforme, et envoi de notifications Push ciblées aux agriculteurs abonnés à cette filière de culture dans la région.
+
+-------------------------------------------------------------------------------
+OP-14 : Publication de Lot de Gros par le Grossiste
+-------------------------------------------------------------------------------
+-   **Phase 1 [M] (Grossiste, Entrepôt, Ponctuel)** :
+    Réception physique de plusieurs lots agricoles, groupage, reconditionnement ou calibrage physique des produits.
+-   **Phase 2 [S] (Grossiste, Bureau/Mobile, Temps réel)** :
+    Publication de l'offre consolidée de gros (volume, prix unitaire, devise choisie : FCFA, EUR, USD, et rattachement des QR codes d'origine pour assurer la continuité de la traçabilité).
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Publication sur la marketplace dans la section "Offres de Gros" et génération du QR code de gros composite.
+
+-------------------------------------------------------------------------------
+OP-15 : Achat de Gros et Réservation par le Détaillant
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Détaillant, Mobile, Temps réel)** :
+    Sélection des lots de gros, validation du panier d'achat et envoi de la demande de mise en relation.
+-   **Phase 2 [S] (Grossiste, Bureau/Mobile, Temps réel)** :
+    Validation de la commande B2B distributeur.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Blocage du stock de gros, enregistrement de la commande distributeur, et émission d'une demande de transport secondaire (réinjectée automatiquement dans le routeur `OP-09`).
+
+-------------------------------------------------------------------------------
+OP-16 : Publication de Produits au Détail par le Détaillant
+-------------------------------------------------------------------------------
+-   **Phase 1 [M] (Détaillant, Boutique/Magasin, Ponctuel)** :
+    Subdivision physique du lot de gros en sachets individuels, flacons ou petits conditionnements d'alimentation locale.
+-   **Phase 2 [S] (Détaillant, Mobile, Temps réel dans sa boutique)** :
+    Saisie des fiches produits unitaires (quantité d'unités, prix unitaire, devise de vente : FCFA, EUR, USD, sélection de l'unité de mesure `'sac'`, `'pack'` ou `'unite'`) et scan du QR code grossiste d'origine pour lier la traçabilité.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Publication en ligne sur le "Marché de Détail / Vente Locale" et génération des QR codes unitaires reliés à la chaîne B2B.
+
+-------------------------------------------------------------------------------
+OP-17 : Soumission d'une Évaluation sur 5 Étoiles (Acteur ou Article)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Utilisateur, Mobile/Bureau, Ponctuel)** :
+    L'utilisateur (acheteur, vendeur, transporteur ou lecteur) remplit le formulaire de notation sur 5 étoiles et rédige un commentaire explicatif sur l'interface.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification automatique de la validité de la note (de 1 à 5). Pour les acteurs, contrôle anti-spam (`ROG-06`) vérifiant que l'auteur et la cible sont liés par une transaction clôturée réelle.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Enregistrement en base de données de l'évaluation, recalcul de la moyenne pondérée de la cible et mise à jour de la note de confiance (étoiles) affichée sur son profil ou article.
+
+-------------------------------------------------------------------------------
+OP-18 : Soumission d'un Bid (Offre de Prix/Quantité Négociée)
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Acheteur B2B, Mobile/Bureau, Ponctuel)** :
+    L'acheteur saisit la quantité et le prix unitaire proposé dans sa devise et soumet son offre.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Vérification automatique des contraintes de stocks et insertion du Bid à l'état "En attente".
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Incrémentation automatique de `nombre_bids_ouverts` sur le lot de produit et envoi d'une notification instantanée (Push/SMS) au Vendeur.
+
+-------------------------------------------------------------------------------
+OP-19 : Échange de Messages dans le Tchat du Bid
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Acheteur ou Vendeur, Mobile/Bureau, Temps réel)** :
+    L'un des deux acteurs rédige un message dans le tchat lié à la négociation de ce Bid spécifique.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    Validation des autorisations de l'expéditeur et enregistrement du message.
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Transmission instantanée (WebSockets) du message à la partie adverse.
+
+-------------------------------------------------------------------------------
+OP-20 : Validation ou Refus du Bid par le Vendeur
+-------------------------------------------------------------------------------
+-   **Phase 1 [S] (Vendeur, Mobile/Bureau, Ponctuel)** :
+    Le vendeur clique sur "Accepter" ou "Refuser" sur l'offre reçue dans son espace de négociation.
+-   **Phase 2 [A] (Système, Serveur, Temps réel)** :
+    - En cas d'acceptation : Passage du bid à "Accepte", génération automatique de la commande (`COMMANDE` / `COMPOSER`), déduction immédiate du stock du lot et expiration automatique en cascade des autres bids concurrents devenus incompatibles avec le stock restant.
+    - En cas de refus : Passage du bid à "Refuse".
+-   **Phase 3 [A] (Système, Serveur, Temps réel)** :
+    Recalcul et mise à jour automatique du compteur `nombre_bids_ouverts` sur le produit.
+
+===============================================================================
+III. RENSEIGNEMENT TEMPOREL ET PÉRIODICITÉ DES PHASES (ORGANISATION DU TEMPS)
+===============================================================================
+L'exécution temporelle est répartie selon trois contraintes organisationnelles :
+
+1.  **Synchrone / Temps réel (Interactif)** :
+    Concerne 100% des saisies utilisateur (Profil, validation de paniers, soumission d'offres) nécessitant une réponse immédiate.
+2.  **Asynchrone Continu (Système)** :
+    -   *IoT (Suivi logistique)* : Transmission automatique toutes les **5 minutes** par le traceur GPS/Température.
+    -   *Alertes IA* : Diagnostic émis en arrière-plan en **moins de 2 minutes** après envoi de la photo.
+    -   *Chaînage de Hash* : Calcul mathématique et chaînage cryptographique exécutés instantanément en base de données à chaque émission de certificat.
+
+3.  **Hebdomadaire / Quotidien (Batch)** :
+    -   Calcul quotidien des scores de fiabilité de confiance B2B.
+    -   Exportation des statistiques d'échanges agricoles et logistiques pour les rapports experts et admins.

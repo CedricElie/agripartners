@@ -1,0 +1,684 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                     MODÈLE CONCEPTUEL DES TRAITEMENTS (MCT)                 #
+#                    [VERSION ENRICHIE - PERSPECTIVES 2026]                   #
+###############################################################################
+
+Ce document présente la conception dynamique d'AgriPartners (AGP) selon la 
+méthode MERISE au niveau conceptuel des traitements. Il modélise COMMENT la 
+plateforme réagit aux événements et fait circuler l'information entre les acteurs.
+
+===============================================================================
+LE PARADIGME DU MCT : L'ÉVÉNEMENTIEL B2B & LA RÉACTIVITÉ DES PROCESSUS
+===============================================================================
+Conformément au modèle B2B collaboratif d'AgriPartners, le MCT est construit sur 
+une architecture orientée événements (EDA) :
+1. Chaque action d'un acteur crée un Événement Déclencheur.
+2. La plateforme orchestre ces flux via des Opérations sous conditions (Synchronisations).
+3. Le résultat de chaque opération est un nouvel événement qui alimente l'activité 
+   des autres acteurs de la chaîne de valeur (Circulation de l'information).
+
+===============================================================================
+I. CARTOGRAPHIE DES OPÉRATIONS DU MCT GROUPÉES PAR ACTEURS
+===============================================================================
+
+===============================================================================
+O. PROCESSUS TRANSVERSAUX (ACCÈS & PROFILS ACTEURS)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 01 : Inscription Initiale (Création de Compte Minimal)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-01.1 : Formulaire d'inscription soumis par l'utilisateur (Saisie de :
+              Nom, Prénom, Nom d'utilisateur, Email, Téléphone)
+  - EV-01.2 : Sélection du secteur d'activité (Type d'acteur principal choisi)
+
+SYNCHRONISATION :
+  EV-01.1 ET EV-01.2
+
+TRAITEMENT / ACTIONS :
+  1. Vérification de l'unicité de l'email, du téléphone et du nom d'utilisateur.
+  2. Envoi et validation d'un code OTP par SMS/Email pour vérification.
+  3. Hachage sécurisé du mot de passe.
+  4. Création du compte utilisateur en base de données avec le statut "Incomplet (En attente de complétion profil)".
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Le code OTP est validé et les données sont conformes] :
+    -> RS-01.1 : Compte utilisateur créé (Statut: Incomplet).
+  - Si [Le code OTP est expiré ou le formulaire est invalide] :
+    -> RS-01.2 : Inscription rejetée/suspendue.
+
+-------------------------------------------------------------------------------
+OPÉRATION 02 : Connexion et Authentification Sécurisée
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-02.1 : Saisie des identifiants de connexion (Email/Téléphone + Mot de passe)
+  - EV-02.2 : Code de double authentification (2FA) soumis par l'utilisateur (optionnel)
+
+SYNCHRONISATION :
+  EV-02.1 ET EV-02.2
+
+TRAITEMENT / ACTIONS :
+  1. Recherche du compte en base de données et comparaison sécurisée du hash de mot de passe.
+  2. Validation du token 2FA si activé sur le profil.
+  3. Chargement de la session utilisateur et redirection selon le statut du compte :
+     - Si statut = "Incomplet" -> Redirection vers la page de complétion de profil.
+     - Si statut = "Complet" -> Redirection vers le tableau de bord principal.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [L'authentification est réussie] :
+    -> RS-02.1 : Session utilisateur initialisée & Accès autorisé.
+  - Si [Les identifiants sont erronés] :
+    -> RS-02.2 : Accès refusé & Notification d'échec d'authentification.
+
+-------------------------------------------------------------------------------
+OPÉRATION 03 : Complétion du Profil Métier (Spécifique au Secteur d'Activité)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-03.1 : Session utilisateur initialisée et active (RS-02.1 avec statut "Incomplet")
+  - EV-03.2 : Formulaire de données complémentaires soumis par l'utilisateur 
+               (données spécifiques requises pour le type d'acteur sélectionné :
+               ex: Coordonnées GPS ferme pour Agriculteur, localité de base et 
+               flotte de véhicules avec capacité pour le Transporteur, m³ de volume 
+               pour Magasinier, diplômes pour Expert, etc.)
+
+SYNCHRONISATION :
+  EV-03.1 ET EV-03.2
+
+TRAITEMENT / ACTIONS :
+  1. Validation de la conformité des données métiers reçues selon le secteur choisi.
+  2. Enregistrement des données complémentaires dans la table de profil associée (ex: AGRICULTEUR, MAGASINIER, EXPERT, etc.).
+  3. Passage du statut de l'utilisateur de "Incomplet" à "Complet".
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Les données métiers requises sont complètes et validées] :
+    -> RS-03.1 : Profil métier complété & Compte validé "Actif / Opérationnel".
+  - Si [Des données métiers obligatoires sont manquantes ou invalides] :
+    -> RS-03.2 : Profil temporairement suspendu & Notification de données manquantes.
+
+
+===============================================================================
+A. PROCESSUS DES PRODUCTEURS (AGRICULTEURS & COOPÉRATIVES)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 04 : Publication et Enregistrement d'un Lot de Récolte
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-04.1 : Récolte terminée (signalée par l'Agriculteur ou la Coopérative active et validée RS-03.1)
+  - EV-04.2 : Parcelle et historique cultural saisis sur l'outil cartographique
+
+SYNCHRONISATION :
+  EV-04.1 ET EV-04.2
+
+TRAITEMENT / ACTIONS :
+  1. Enregistrement du lot en base de données avec poids, variété, date de récolte, description textuelle libre, option "vente au détail" (cochée/décochée), et association d'une ou plusieurs photos.
+  2. Génération automatique d'un QR code unique de traçabilité.
+  3. Notification automatique aux inspecteurs de qualité agréés de la zone, et publication de l'annonce avec notification immédiate aux Grossistes [GSS], Transformateurs [Processor] et Détaillants [DET] de la région.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Le producteur souhaite valoriser sa récolte avec un label de qualité] :
+    -> RS-04.1 : Demande d'audit qualité émise.
+  - Si [Le producteur publie directement sur le marché standard] :
+    -> RS-04.2 : Lot disponible en direct sur la marketplace pour GSS, Processor et DET.
+  - Si [Le producteur a coché la case "vente au détail"] :
+    -> RS-04.3 : Lot disponible en vente directe pour les Consommateurs finaux [CNS], avec notification locale et possibilité de placer des commandes/bids.
+
+
+-------------------------------------------------------------------------------
+OPÉRATION 05 : Alerte Épidémiologique IA et Recommandation de Traitement
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-05.1 : Signalement d'un foyer pathogène (photos de feuilles malades par un Agriculteur RS-03.1)
+  - EV-05.2 : Analyse de diagnostic IA terminée (reconnaissance d'image et validation du modèle)
+
+SYNCHRONISATION :
+  EV-05.1 ET EV-05.2
+
+TRAITEMENT / ACTIONS :
+  1. Identification de la maladie et de sa vitesse de propagation théorique.
+  2. Détermination de la zone géographique à risque (carte épidémiologique OSM).
+  3. Sélection automatique des intrants appropriés dans les catalogues des boutiques locales.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-05.1 : Carte épidémiologique mise à jour sur la plateforme.
+    -> RS-05.2 : Alerte préventive envoyée aux agriculteurs de la zone géographique cible.
+    -> RS-05.3 : Fiche conseil agronomique publiée sur le blog par l'IA (en attente de revue d'expert).
+    -> RS-05.4 : Notification de stock d'intrants critiques envoyée aux boutiques de la zone.
+
+
+===============================================================================
+B. PROCESSUS DE L'INSPECTEUR DE QUALITÉ (CERTIFICATEUR DE CONFIANCE)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 06 : Certification de Qualité par Chaînage de Hash Local
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-06.1 : Demande d'audit qualité émise (RS-04.1)
+  - EV-06.2 : Réception des échantillons et contrôle effectué par l'Inspecteur (RS-03.1)
+
+SYNCHRONISATION :
+  EV-06.1 ET EV-06.2
+
+TRAITEMENT / ACTIONS :
+  1. Saisie des résultats du diagnostic (taux d'humidité, grade A/B/C, conformité intrants).
+  2. Génération du hash_courant combinant les données du diagnostic et le hash_parent (Chaînage de Hash Local).
+  3. Génération du Passeport Numérique de Traçabilité du Lot.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Le lot respecte les normes et le taux d'humidité cible] :
+    -> RS-06.1 : Certificat de Qualité chaîné localement émis.
+    -> RS-06.2 : Lot certifié disponible sur la marketplace B2B (avec badge Premium).
+  - Si [Le lot présente des anomalies ou un taux d'humidité non conforme] :
+    -> RS-06.3 : Rapport d'audit de non-conformité émis.
+    -> RS-06.4 : Lot écarté ou suspendu du marché B2B.
+
+
+===============================================================================
+C. PROCESSUS DES ACHETEURS B2B (COMMERCIALISATION & TRANSACTION HORS-PLATEFORME)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 07 : Prise de Commande (Mise en Relation et Réservation du Lot)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-07.1 : Validation du panier par l'Acheteur B2B (RS-03.1 - Grossiste, Industriel, Détaillant)
+  - EV-07.2 : Accord de mise en relation validé par le Vendeur (Producteur/Coopérative)
+
+SYNCHRONISATION :
+  EV-07.1 ET EV-07.2
+
+TRAITEMENT / ACTIONS :
+  1. Blocage temporaire des stocks du lot sélectionné (statut "Réservé").
+  2. Enregistrement de la commande avec le statut "Initiée (Paiement hors-plateforme)".
+  3. Génération d'un Bon de Commande avec transmission des coordonnées de contact aux deux parties.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-07.1 : Commande réservée hors-ligne.
+    -> RS-07.2 : Demande d'acheminement logistique émise.
+    -> RS-07.3 : Bon de mise en relation transmis aux deux parties.
+
+-------------------------------------------------------------------------------
+OPÉRATION 08 : Double Confirmation d'Exécution et Clôture B2B (et Demande de Notation)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-08.1 : Déclaration de paiement et livraison hors-ligne soumise par le Vendeur (Producteur ou Grossiste)
+  - EV-08.2 : Déclaration de paiement et réception hors-ligne soumise par l'Acheteur (Grossiste ou Détaillant)
+
+SYNCHRONISATION :
+  EV-08.1 ET EV-08.2 (Double confirmation obligatoire)
+
+TRAITEMENT / ACTIONS :
+  1. Clôture de la commande et validation définitive de la transaction en base de données.
+  2. Libération définitive des lots de produits (statut mis à "Vendu").
+  3. Mise à jour de l'historique et de l'indice de confiance (score de fiabilité B2B) des deux acteurs.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Les deux acteurs déclarent la réussite de la transaction] :
+    -> RS-08.1 : Transaction clôturée avec succès (Livrée & Payée).
+  - Si [Une ou les deux parties déclarent un litige (non payé ou non reçu)] :
+    -> RS-08.2 : Alerte de litige émise (Commande suspendue "En litige").
+  - Toujours :
+    -> RS-08.3 : Demande de notation mutuelle sur 5 étoiles (Acheteur <-> Producteur <-> Transporteur) émise.
+
+
+===============================================================================
+D. PROCESSUS DE LA LOGISTIQUE & DU TRANSPORTEUR (ROUTAGE & IoT)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 09 : Soumission de Disponibilité et Candidature au Transport
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-09.1 : Demande d'acheminement logistique émise (RS-07.2 ou demande secondaire de distribution RS-15.2)
+  - EV-09.2 : Soumission de disponibilité et offre tarifaire par un Transporteur (RS-03.1)
+               (avec choix d'un véhicule disponible de sa flotte de capacité adéquate)
+
+SYNCHRONISATION :
+  EV-09.1 ET EV-09.2
+
+TRAITEMENT / ACTIONS :
+  1. Validation de la compatibilité physique du véhicule (charge max poids/volume vs taille du lot de récolte).
+  2. Vérification de la cohérence géographique (localité de base du transporteur compatible avec l'itinéraire).
+  3. Enregistrement de la candidature logistique pour la commande.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-09.1 : Candidature transporteur soumise (En attente de sélection par l'Acheteur B2B).
+
+-------------------------------------------------------------------------------
+OPÉRATION 10 : Validation et Planification Logistique (Routage Intelligent)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-10.1 : Candidature transporteur soumise (RS-09.1)
+  - EV-10.2 : Validation et sélection finale du Transporteur par l'Acheteur B2B
+
+SYNCHRONISATION :
+  EV-10.1 ET EV-10.2
+
+TRAITEMENT / ACTIONS :
+  1. Affectation du trajet logistique au véhicule sélectionné et verrouillage de son statut à "En course".
+  2. Calcul de l'itinéraire optimal en temps réel (via OpenStreetMap).
+  3. Génération du Bon de Transport numérique et d'un code PIN de sécurité de livraison.
+  4. Envoi du plan de chargement au Magasinier (si stocké en entrepôt) ou au Producteur.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-10.1 : Trajet planifié et affecté.
+    -> RS-10.2 : Ordre de chargement envoyé.
+    -> RS-10.3 : Code PIN de sécurité de livraison généré.
+
+-------------------------------------------------------------------------------
+OPÉRATION 11 : Suivi Logistique IoT et Alerte de la Chaîne du Froid
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-11.1 : Trajet démarré et camion en route (RS-10.1)
+  - EV-11.2 : Signaux réguliers de télémétrie transmis par le capteur de température IoT connecté
+
+SYNCHRONISATION :
+  EV-11.1 ET EV-11.2
+
+TRAITEMENT / ACTIONS :
+  1. Enregistrement en continu des données GPS et thermiques en base de données.
+  2. Analyse en temps réel des variations de température par rapport au seuil critique du produit.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [La température reste conforme aux spécifications du produit B2B] :
+    -> RS-11.1 : Flux logistique sain (Statut "En transit - OK", déclenchant l'arrivée logistique).
+  - Si [La température dépasse le seuil critique (rupture de la chaîne du froid)] :
+    -> RS-11.2 : Alerte de rupture thermique émise.
+    -> RS-11.3 : Notification instantanée à l'Acheteur B2B et à l'Assureur partenaire pour analyse d'indemnisation.
+
+
+===============================================================================
+E. PROCESSUS DE L'EXPERT AGRONOME (CONSEIL & TÉLÉ-CONSULTATION)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 12 : Réservation de Consultation Agronomique Premium
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-12.1 : Demande de conseil technique postée par un Agriculteur / Coopérative
+  - EV-12.2 : Créneau de disponibilité choisi dans le calendrier en ligne de l'Expert (RS-03.1)
+  - EV-12.3 : Intention de réservation soumise par l'Agriculteur (RS-03.1)
+
+SYNCHRONISATION :
+  EV-12.1 ET EV-12.2 ET EV-12.3
+
+TRAITEMENT / ACTIONS :
+  1. Réservation et blocage temporaire du créneau de l'expert.
+  2. Génération automatique d'une salle de visioconférence sécurisée intégrée à la plateforme.
+  3. Envoi des détails de contact pour le règlement hors-plateforme du forfait d'expertise.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-12.1 : Télé-consultation planifiée (en attente de règlement hors-ligne).
+    -> RS-12.2 : Salle virtuelle générée.
+
+-------------------------------------------------------------------------------
+OPÉRATION 13 : Rédaction et Publication d'un Article Technique (Blog)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-13.1 : Intention de rédaction (Saisie d'un nouveau sujet ou besoin technique relevé sur la plateforme, ex: suite à une alerte épidémiologique RS-05.3)
+  - EV-13.2 : Soumission de l'article (Titre, Contenu, Mots-clés, Liens vers cultures concernées) par l'Expert validé (RS-03.1)
+
+SYNCHRONISATION :
+  EV-13.1 ET EV-13.2
+
+TRAITEMENT / ACTIONS :
+  1. Validation de la mise en forme (HTML/Markdown) et vérification du statut du profil de l'Expert.
+  2. Liaison de l'article aux catégories de cultures (Cacao, Café...) et parcelles concernées pour indexation.
+  3. Publication de l'article sur la section Blog de la plateforme.
+  4. Notification automatique aux abonnés de la filière et aux agriculteurs ayant des cultures similaires.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-13.1 : Article technique publié sur le Blog de la plateforme.
+    -> RS-13.2 : Notifications de filière envoyées.
+
+
+===============================================================================
+F. PROCESSUS DES GROSSISTES & DÉTAILLANTS (DISTRIBUTION MULTI-TIER B2B)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 14 : Publication de Lot de Gros par le Grossiste
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-14.1 : Lots de récoltes achetés aux producteurs et réceptionnés (RS-08.1 doublement validé)
+  - EV-14.2 : Reconditionnement, tarification de gros et calibrage finalisé par le Grossiste (RS-03.1)
+
+SYNCHRONISATION :
+  EV-14.1 ET EV-14.2
+
+TRAITEMENT / ACTIONS :
+  1. Agrégation et consolidation des lots d'origine agricole en lots de gros uniformes, avec saisie d'une description libre et upload de photos du lot.
+  2. Liaison de la traçabilité (QR code composite reliant le lot de gros aux producteurs initiaux).
+  3. Enregistrement et publication sur la marketplace dans la section "Offres de Gros".
+
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-14.1 : Lot de gros publié et disponible pour les Détaillants B2B.
+
+-------------------------------------------------------------------------------
+OPÉRATION 15 : Achat de Gros et Réservation par le Détaillant
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-15.1 : Validation du panier par le Détaillant B2B (RS-03.1) sur un lot de gros
+  - EV-15.2 : Accord de mise en relation logistique et commerciale validé par le Grossiste
+
+SYNCHRONISATION :
+  EV-15.1 ET EV-15.2
+
+TRAITEMENT / ACTIONS :
+  1. Blocage temporaire des stocks du lot de gros (statut "Réservé").
+  2. Enregistrement de la commande distributeur avec le statut "Initiée".
+  3. Transmission des informations de contact pour exécution de la transaction hors-ligne.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-15.1 : Commande distributeur réservée hors-ligne.
+    -> RS-15.2 : Demande d'acheminement logistique secondaire émise (réinjectée dans l'OP-09).
+
+-------------------------------------------------------------------------------
+OPÉRATION 16 : Publication de Produits au Détail par le Détaillant
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-16.1 : Lot de gros acheté au grossiste et réceptionné par le Détaillant (RS-08.1 doublement validé)
+  - EV-16.2 : Conditionnement au détail, mise en rayon ou lotissement de détail finalisé par le Détaillant (RS-03.1)
+
+SYNCHRONISATION :
+  EV-16.1 ET EV-16.2
+
+TRAITEMENT / ACTIONS :
+  1. Division du lot de gros en unités de vente au détail (sachets unitaires, packs alimentaires), avec saisie d'une description au détail et upload de photos descriptives.
+  2. Liaison et édition de la traçabilité (QR code unitaire chaîné au QR code composite du grossiste, assurant la traçabilité totale).
+  3. Enregistrement en base de données et publication sur la marketplace locale pour consommation finale ou revendeurs secondaires.
+
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-16.1 : Produits au détail publiés et disponibles sur la plateforme ("Marché de Détail / Vente Locale").
+
+
+===============================================================================
+G. PROCESSUS TRANSVERSAL DE CONFIANCE (NOTATIONS & RATING SYSTEM)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 17 : Soumission d'une Évaluation sur 5 Étoiles (Acteur ou Article)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-17.1 : Demande de notation mutuelle de confiance émise (RS-08.3)
+  - EV-17.2 : Consultation d'un article de blog technique publié (RS-13.1) par un utilisateur
+  - EV-17.3 : Formulaire d'évaluation sur 5 étoiles rempli et soumis par l'utilisateur
+
+SYNCHRONISATION :
+  (EV-17.1 OU EV-17.2) ET EV-17.3
+
+TRAITEMENT / ACTIONS :
+  1. Contrôle de validité de la note (obligatoirement un entier compris entre 1 et 5).
+  2. Pour les notations d'acteurs (Producteurs, Grossistes, Détaillants, Transporteurs, Experts) : vérification de l'existence d'une transaction d'échange clôturée réelle entre l'auteur et la cible (anti-spam ROG-06).
+  3. Enregistrement de la note et du commentaire textuel libre dans la table d'évaluation correspondante.
+  4. Calcul dynamique et mise à jour de la note globale moyenne de la cible (utilisateur ou article de blog) sur 5 étoiles.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-17.1 : Évaluation enregistrée en base de données.
+    -> RS-17.2 : Score moyen de confiance (ou de popularité de l'article) sur 5 étoiles recalculé et mis à jour.
+
+
+===============================================================================
+H. PROCESSUS DE NÉGOCIATION (BIDS & TCHAT CONTEXTUEL)
+===============================================================================
+
+-------------------------------------------------------------------------------
+OPÉRATION 18 : Soumission d'un Bid (Offre de Prix/Quantité Négociée)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-18.1 : Consultation d'un produit/lot publié (RS-04.2, RS-06.2, RS-14.1, RS-16.1) par un acheteur B2B
+  - EV-18.2 : Formulaire de proposition d'offre (quantité spécifique pour un prix unitaire spécifique) soumis
+
+SYNCHRONISATION :
+  EV-18.1 ET EV-18.2
+
+TRAITEMENT / ACTIONS :
+  1. Enregistrement du Bid en base de données avec statut "En attente".
+  2. Incrémentation automatique du compteur `nombre_bids_ouverts` sur le lot concerné.
+  3. Initialisation du fil de discussion de tchat contextuel fermé associé au Bid.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-18.1 : Bid enregistré et visible par le Vendeur propriétaire.
+    -> RS-18.2 : Compteur de bids actifs du produit mis à jour (Affichage UI public).
+    -> RS-18.3 : Notification système envoyée au vendeur propriétaire.
+
+-------------------------------------------------------------------------------
+OPÉRATION 19 : Échange de Messages dans le Tchat du Bid
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-19.1 : Bid à l'état "En attente" actif (RS-18.1)
+  - EV-19.2 : Message textuel rédigé et validé par l'Acheteur ou le Vendeur concerné
+
+SYNCHRONISATION :
+  EV-19.1 ET EV-19.2
+
+TRAITEMENT / ACTIONS :
+  1. Validation des droits de l'expéditeur (l'expéditeur doit obligatoirement être l'acheteur émetteur du bid ou le vendeur propriétaire du lot).
+  2. Enregistrement du message de tchat contextuel lié à l'UUID du Bid.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Toujours :
+    -> RS-19.1 : Message envoyé et notifié instantanément à la partie adverse (Temps réel).
+
+-------------------------------------------------------------------------------
+OPÉRATION 20 : Validation ou Refus du Bid par le Vendeur (Liaison Automatique)
+-------------------------------------------------------------------------------
+ÉVÉNEMENTS DÉCLENCHEURS :
+  - EV-20.1 : Bid en attente existant (RS-18.1)
+  - EV-20.2 : Action "Accepter" ou "Refuser/Annuler" déclenchée par le Vendeur propriétaire du lot
+
+SYNCHRONISATION :
+  EV-20.1 ET EV-20.2
+
+TRAITEMENT / ACTIONS :
+  1. Si acceptation :
+     a. Changement du statut du Bid à "Accepte".
+     b. Génération automatique de la commande (`COMMANDE` et `COMPOSER`) avec la quantité et le prix unitaire négociés.
+     c. Déduction de la quantité négociée du stock disponible du lot (`quantite_disponible` de `LOT_PRODUIT`).
+     d. Expirations automatiques en chaîne : tous les autres bids en cours sur ce lot dont la quantité demandée dépasse le nouveau stock restant passent à l'état "Expire".
+     e. Décrémentation correspondante du compteur `nombre_bids_ouverts` pour tous les bids clos ou expirés.
+  2. Si refus :
+     a. Changement du statut du Bid à "Refuse".
+     b. Décrémentation du compteur `nombre_bids_ouverts` sur le lot concerné.
+
+RÈGLES D'ÉMISSION & RÉSULTATS :
+  - Si [Le vendeur a accepté le Bid] :
+    -> RS-20.1 : Bid clôturé "Accepté" & Commande automatiquement initiée (génère la redirection OP-07).
+    -> RS-20.2 : Stock du lot déduit & Bids incompatibles automatiquement expirés.
+  - Si [Le vendeur a refusé le Bid] :
+    -> RS-20.3 : Bid clôturé "Refusé".
+
+===============================================================================
+II. DIAGRAMME DE FLUX DE TRAITEMENTS (MCT Mermaid)
+===============================================================================
+
+Le diagramme suivant illustre le flux séquentiel et logique des traitements au 
+cœur de la plateforme B2B AgriPartners, montrant comment chaque action produit 
+les données consommées par le maillon suivant :
+
+```mermaid
+graph TD
+    %% Opérations Transversales : Inscription, Connexion & Complétion Profil
+    EV011[EV-01.1: Formulaire Inscription Nom/Prénom/User/Email/Tél] --> OP01{OP-01: Inscription}
+    EV012[EV-01.2: Choix Secteur Activité] --> OP01
+    OP01 -->|Succès OTP| RS011[RS-01.1: Compte Créé - Statut Incomplet]
+    OP01 -->|Échec| RS012[RS-01.2: Rejet Inscription]
+
+    RS011 --> EV021
+    EV021[EV-02.1: Identifiants Connexion] --> OP02{OP-02: Connexion}
+    EV022[EV-02.2: Code 2FA Optionnel] --> OP02
+    OP02 -->|Succès| RS021[RS-02.1: Session Active]
+    OP02 -->|Échec| RS022[RS-02.2: Accès Refusé]
+
+    RS021 --> EV031[EV-03.1: Session Active avec Profil Incomplet]
+    EV031 --> OP03{OP-03: Complétion Profil Métier}
+    EV032[EV-03.2: Saisie Données Métiers & Flotte Véhicules] --> OP03
+    OP03 -->|Succès| RS031[RS-03.1: Profil Complété & Compte Validé]
+    OP03 -->|Échec| RS032[RS-03.2: Profil Suspendu]
+
+    %% Opération 04 & 06 : Production et Qualité (Sécurisées par RS-03.1)
+    RS031 --> EV041[EV-04.1: Récolte terminée]
+    RS031 --> EV042[EV-04.2: Parcelle cartographiée]
+    EV041 --> OP04{OP-04: Publication Lot}
+    EV042 --> OP04
+    OP04 -->|Si label qualité souhaité| RS041[RS-04.1: Demande audit qualité]
+    OP04 -->|Si vente standard| RS042[RS-04.2: Lot dispo marketplace]
+
+    RS041 --> OP06{OP-06: Certification Chaînage de Hash}
+    EV062[EV-06.2: Audit Inspecteur contrôlé] --> OP06
+    OP06 -->|Si Conforme| RS061[RS-06.1: Certificat Chaîné Local]
+    OP06 -->|Si Conforme| RS062[RS-06.2: Lot dispo Premium]
+    OP06 -->|Si Non Conforme| RS063[RS-06.3: Rapport non-conformité]
+    OP06 -->|Si Non Conforme| RS064[RS-06.4: Lot écarté/suspendu]
+
+    %% Opération 07 : Commande & Mise en Relation B2B
+    RS042 --> OP07{OP-07: Prise Commande & Mise en relation}
+    RS062 --> OP07
+    EV071[EV-07.1: Panier Acheteur validé] --> OP07
+    EV072[EV-07.2: Accord de vente Producteur] --> OP07
+    OP07 --> RS071[RS-07.1: Commande enregistrée hors-ligne]
+    OP07 --> RS072[RS-07.2: Demande transport émise]
+    OP07 --> RS073[RS-07.3: Bon de mise en relation envoyé]
+
+    %% Opération 09 : Soumission de Disponibilité & Candidature au Transport
+    RS072 --> OP09{OP-09: Soumission Dispo & Candidature}
+    RS152 --> OP09
+    EV092[EV-09.2: Transporteur soumet sa disponibilité & véhicule] --> OP09
+    OP09 --> RS091[RS-09.1: Candidature transporteur enregistrée]
+
+    %% Opération 10 : Validation & Planification Logistique (Routage Intelligent)
+    RS091 --> OP10{OP-10: Validation & Planification}
+    EV102[EV-10.2: Acheteur valide & sélectionne transporteur] --> OP10
+    OP10 --> RS101[RS-10.1: Trajet planifié et affecté]
+    OP10 --> RS102[RS-10.2: Ordre de chargement envoyé]
+    OP10 --> RS103[RS-10.3: Code PIN de sécurité émis]
+
+    %% Opération 11 : Logistique IoT
+    RS101 --> OP11{OP-11: Suivi Logistique IoT}
+    EV112[EV-11.2: Télémétrie Capteur IoT] --> OP11
+    OP11 -->|Si rupture thermique| RS112[RS-11.2: Alerte rupture chaîne froid & Assureur]
+    OP11 -->|Si conforme| RS111[RS-11.1: Transit OK (Livraison arrivée)]
+
+    %% Opération 08 : Double Confirmation Transaction
+    RS111 --> OP08{OP-08: Double Confirmation Transaction}
+    EV081[EV-08.1: Déclaration paiement Vendeur] --> OP08
+    EV082[EV-08.2: Déclaration réception Acheteur] --> OP08
+    OP08 -->|Succès| RS081[RS-08.1: Transaction clôturée avec succès]
+    OP08 -->|Litige| RS082[RS-08.2: Commande en litige suspendue]
+    OP08 --> RS083[RS-08.3: Demande de notation de confiance émise]
+
+    %% Distribution Multi-Tier B2B : Grossiste (OP-14 & OP-15)
+    RS081 --> EV141[EV-14.1: Lot de récolte acheté et réceptionné]
+    RS031 --> EV142[EV-14.2: Conditionnement de gros finalisé]
+    EV141 --> OP14{OP-14: Publication Lot de Gros}
+    EV142 --> OP14
+    OP14 --> RS141[RS-14.1: Lot de gros dispo Marketplace]
+
+    RS141 --> OP15{OP-15: Achat de Gros par Détaillant}
+    RS031 --> EV151[EV-15.1: Panier Détaillant B2B validé]
+    EV152[EV-15.2: Accord Grossiste] --> OP15
+    EV151 --> OP15
+    OP15 --> RS151[RS-15.1: Commande distributeur réservée]
+    OP15 --> RS152[RS-15.2: Demande transport secondaire émise]
+
+    %% Distribution Multi-Tier B2B : Détaillant (OP-16)
+    RS151 --> EV161[EV-16.1: Lot de gros réceptionné & validé]
+    RS031 --> EV162[EV-16.2: Conditionnement de détail finalisé]
+    EV161 --> OP16{OP-16: Publication Produits au Détail}
+    EV162 --> OP16
+    OP16 --> RS161[RS-16.1: Produits au détail dispo sur le marché final]
+
+    %% Opérations transversales d'expertise & Santé (OP-12 & OP-05)
+    RS031 --> EV121[EV-12.1: Demande conseil Agriculteur]
+    EV122[EV-12.2: Créneau Expert choisi] --> OP12{OP-12: Réservation Visioconférence}
+    EV123[EV-12.3: Intention de réservation] --> OP12
+    EV121 --> OP12
+    OP12 --> RS121[RS-12.1: Télé-consultation confirmée hors-ligne]
+    OP12 --> RS122[RS-12.2: Salle visio prête]
+
+    RS031 --> EV132[EV-13.2: Soumission Article par l'Expert]
+    EV131[EV-13.1: Intention de rédaction] --> OP13{OP-13: Publication Article Blog}
+    EV132 --> OP13
+    OP13 --> RS131[RS-13.1: Article publié sur le Blog]
+    OP13 --> RS132[RS-13.2: Notifications de filière envoyées]
+
+    RS031 --> EV051[EV-05.1: Signalement maladie par photo]
+    EV052[EV-05.2: Analyse IA terminée] --> OP05{OP-05: Alerte Épidémiologique IA}
+    EV051 --> OP05
+    OP05 --> RS051[RS-05.1: Carte OSM des risques mise à jour]
+    OP05 --> RS052[RS-05.2: Alertes et recommandations aux fermes voisines]
+    OP05 --> RS053[RS-05.3: Recommandation intrants]
+    OP05 --> RS054[RS-05.4: Notifications stocks critiques aux Boutiques]
+
+    %% Système de Confiance / Notation (OP-17)
+    RS083 --> EV171[EV-17.1: Demande de notation mutuelle émise]
+    RS131 --> EV172[EV-17.2: Consultation de blog technique]
+    EV173[EV-17.3: Formulaire 5 étoiles & Avis soumis] --> OP17{OP-17: Soumission d'Évaluation}
+    EV171 --> OP17
+    EV172 --> OP17
+    OP17 --> RS171[RS-17.1: Évaluation enregistrée en base]
+    OP17 --> RS172[RS-17.2: Score de confiance mis à jour]
+
+    %% Processus de Négociation (Bids - OP-18, OP-19, OP-20)
+    RS042 --> EV181[EV-18.1: Consultation produit standard]
+    RS062 --> EV181
+    RS141 --> EV181
+    RS161 --> EV181
+    EV182[EV-18.2: Offre de quantité & prix soumise] --> OP18{OP-18: Soumission de Bid}
+    EV181 --> OP18
+    OP18 --> RS181[RS-18.1: Bid enregistré "En attente"]
+    OP18 --> RS182[RS-18.2: Compteur Bids ouverts mis à jour]
+    OP18 --> RS183[RS-18.3: Notification vendeur envoyée]
+
+    RS181 --> EV191[EV-19.1: Bid actif en attente]
+    EV192[EV-19.2: Saisie message tchat contextuel] --> OP19{OP-19: Échange Messages Bid}
+    EV191 --> OP19
+    OP19 --> RS191[RS-19.1: Message envoyé temps réel]
+
+    RS181 --> EV201[EV-20.1: Bid en attente existant]
+    EV202[EV-20.2: Action Vendeur Accepter/Refuser] --> OP20{OP-20: Validation ou Refus Bid}
+    EV201 --> OP20
+    OP20 -->|Si acceptation| RS201[RS-20.1: Bid Accepté & Commande Générée]
+    OP20 -->|Si acceptation| RS202[RS-20.2: Stock Déduit & Expirations Bids concurrents]
+    OP20 -->|Si refus| RS203[RS-20.3: Bid Refusé]
+
+    RS201 --> OP07
+
+    %% Style graphique du diagramme
+    style OP01 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
+    style OP02 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
+    style OP03 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
+    style OP04 fill:#d4edda,stroke:#28a745,stroke-width:2px;
+    style OP05 fill:#d4edda,stroke:#28a745,stroke-width:2px;
+    style OP06 fill:#e2e3e5,stroke:#383d41,stroke-width:2px;
+    style OP07 fill:#cce5ff,stroke:#004085,stroke-width:2px;
+    style OP08 fill:#cce5ff,stroke:#004085,stroke-width:2px;
+    style OP09 fill:#fff3cd,stroke:#856404,stroke-width:2px;
+    style OP10 fill:#fff3cd,stroke:#856404,stroke-width:2px;
+    style OP11 fill:#fff3cd,stroke:#856404,stroke-width:2px;
+    style OP12 fill:#f8d7da,stroke:#721c24,stroke-width:2px;
+    style OP13 fill:#f8d7da,stroke:#721c24,stroke-width:2px;
+    style OP14 fill:#cce5ff,stroke:#004085,stroke-width:2px;
+    style OP15 fill:#cce5ff,stroke:#004085,stroke-width:2px;
+    style OP16 fill:#cce5ff,stroke:#004085,stroke-width:2px;
+    style OP17 fill:#f8f9fa,stroke:#6c757d,stroke-width:2px;
+    style OP18 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
+    style OP19 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
+    style OP20 fill:#e8f4fd,stroke:#1d8cf8,stroke-width:2px;
+```

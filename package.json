@@ -1,0 +1,21 @@
+{
+  "name": "agripartners",
+  "version": "1.0.0",
+  "description": "[![Architecture](https://img.shields.io/badge/Architecture-Cloud--Native%20%2F%20Kubernetes-blue.svg)](#architecture-technique) [![Frontend](https://img.shields.io/badge/Frontend-Vue.js%20%2F%20React%20%2B%20Vite%20%2B%20Tailwind-green.svg)](#architecture-technique) [![Backend](https://img.shields.io/badge/Backend-Node.js%20(Fastify%2FExpress)%20%2B%20Prisma-darkgreen.svg)](#architecture-technique) [![Database](https://img.shields.io/badge/Database-PostgreSQL%20(15%2B)%20%2B%20Redis-blue.svg)](#architecture-technique) [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](#)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedricElie/agripartners.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/CedricElie/agripartners/issues"
+  },
+  "homepage": "https://github.com/CedricElie/agripartners#readme"
+}

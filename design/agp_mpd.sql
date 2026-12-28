@@ -1,0 +1,556 @@
+-- =============================================================================
+--                               AGRIPARTNERS (AGP)
+--                    MODÈLE PHYSIQUE DES DONNÉES (MPD)
+--                    [SGBDR CIBLE : POSTGRESQL 15+]
+-- =============================================================================
+-- Ce script SQL génère l'intégralité du schéma physique de la base de données.
+-- Il intègre :
+--  - Les extensions requises (UUID et Fonctions Cryptographiques).
+--  - Les 20 tables avec leurs clés (PK/FK), contraintes d'intégrité (CHECK).
+--  - La suppression de la boucle redondante sur la table ASSURANCE (conforme 3NF).
+--  - L'implémentation du Chaînage de Hash Local (PostgreSQL triggers).
+--  - L'optimisation des index pour les requêtes à forte fréquence.
+-- =============================================================================
+
+-- Activation des extensions pour la génération d'UUIDv4 et les calculs de hash SHA-256
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- Nettoyage préalable des tables existantes pour réinstallation propre
+DROP TABLE IF EXISTS message_tchat CASCADE;
+DROP TABLE IF EXISTS bid CASCADE;
+DROP TABLE IF EXISTS evaluation_article CASCADE;
+DROP TABLE IF EXISTS evaluation_utilisateur CASCADE;
+DROP TABLE IF EXISTS tele_consultation CASCADE;
+DROP TABLE IF EXISTS article_blog CASCADE;
+DROP TABLE IF EXISTS assurance CASCADE;
+DROP TABLE IF EXISTS stocker CASCADE;
+DROP TABLE IF EXISTS entrepot CASCADE;
+DROP TABLE IF EXISTS candidature_transport CASCADE;
+DROP TABLE IF EXISTS trajet_transport CASCADE;
+DROP TABLE IF EXISTS transaction CASCADE;
+DROP TABLE IF EXISTS composer CASCADE;
+DROP TABLE IF EXISTS commande CASCADE;
+DROP TABLE IF EXISTS certificat CASCADE;
+DROP TABLE IF EXISTS photo_produit CASCADE;
+DROP TABLE IF EXISTS lot_produit CASCADE;
+DROP TABLE IF EXISTS vehicule CASCADE;
+DROP TABLE IF EXISTS adherer CASCADE;
+DROP TABLE IF EXISTS cooperative CASCADE;
+DROP TABLE IF EXISTS utilisateur CASCADE;
+
+-- =============================================================================
+-- 1. Table : UTILISATEUR
+-- =============================================================================
+CREATE TABLE utilisateur (
+    id_utilisateur UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    nom VARCHAR(100) NOT NULL,
+    prenom VARCHAR(100) NOT NULL,
+    nom_utilisateur VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    telephone VARCHAR(20) UNIQUE NOT NULL,
+    mot_de_passe VARCHAR(255) NOT NULL,
+    type_acteur VARCHAR(30) NOT NULL,
+    statut_compte VARCHAR(20) NOT NULL DEFAULT 'Incomplet',
+    localite VARCHAR(100) NULL,
+    solde_portefeuille DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    localisation_latitude DECIMAL(9,6) NULL,
+    localisation_longitude DECIMAL(9,6) NULL,
+    date_inscription TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_type_acteur CHECK (type_acteur IN ('Agriculteur', 'Grossiste', 'Détaillant', 'Transporteur', 'Magasinier', 'Expert')),
+    CONSTRAINT chk_statut_compte CHECK (statut_compte IN ('Incomplet', 'Complet')),
+    CONSTRAINT chk_solde_portefeuille CHECK (solde_portefeuille >= 0.00)
+);
+
+-- =============================================================================
+-- 2. Table : COOPERATIVE
+-- =============================================================================
+CREATE TABLE cooperative (
+    id_cooperative UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    nom_cooperative VARCHAR(150) UNIQUE NOT NULL,
+    description TEXT NULL,
+    localisation_siege VARCHAR(255) NOT NULL,
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =============================================================================
+-- 3. Table : ADHERER (Table associative N:N Utilisateur <-> Coopérative)
+-- =============================================================================
+CREATE TABLE adherer (
+    id_utilisateur UUID REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_cooperative UUID REFERENCES cooperative(id_cooperative) ON DELETE CASCADE,
+    date_adhesion DATE NOT NULL DEFAULT CURRENT_DATE,
+    PRIMARY KEY (id_utilisateur, id_cooperative)
+);
+
+-- =============================================================================
+-- 4. Table : VEHICULE
+-- =============================================================================
+CREATE TABLE vehicule (
+    id_vehicule UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    immatriculation VARCHAR(30) UNIQUE NOT NULL,
+    type_vehicule VARCHAR(50) NOT NULL,
+    capacite_poids INT NOT NULL,
+    capacite_volume DECIMAL(6,2) NOT NULL,
+    localite_vehicule VARCHAR(100) NOT NULL,
+    presence_capteur_iot BOOLEAN NOT NULL DEFAULT FALSE,
+    disponible BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT chk_capacite_poids CHECK (capacite_poids > 0),
+    CONSTRAINT chk_capacite_volume CHECK (capacite_volume > 0.00)
+);
+
+-- =============================================================================
+-- 5. Table : LOT_PRODUIT
+-- =============================================================================
+CREATE TABLE lot_produit (
+    id_lot UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    variete VARCHAR(100) NOT NULL,
+    date_recolte DATE NULL,
+    quantite_disponible DECIMAL(12,2) NOT NULL,
+    unite_mesure VARCHAR(20) NOT NULL,
+    prix_unitaire DECIMAL(12,2) NOT NULL,
+    devise VARCHAR(5) NOT NULL,
+    type_lot VARCHAR(30) NOT NULL,
+    statut_lot VARCHAR(20) NOT NULL DEFAULT 'Disponible',
+    description TEXT NULL,
+    vente_au_detail BOOLEAN NOT NULL DEFAULT FALSE,
+    qr_code_unique VARCHAR(255) UNIQUE NOT NULL,
+    nombre_bids_ouverts INT NOT NULL DEFAULT 0,
+    localisation_stock_latitude DECIMAL(9,6) NOT NULL,
+    localisation_stock_longitude DECIMAL(9,6) NOT NULL,
+    CONSTRAINT chk_quantite_disponible CHECK (quantite_disponible >= 0.00),
+    CONSTRAINT chk_prix_unitaire CHECK (prix_unitaire > 0.00),
+    CONSTRAINT chk_devise CHECK (devise IN ('FCFA', 'EUR', 'USD')),
+    CONSTRAINT chk_type_lot CHECK (type_lot IN ('Agricole', 'Gros', 'Détail')),
+    CONSTRAINT chk_statut_lot CHECK (statut_lot IN ('Disponible', 'Réservé', 'Vendu', 'Suspendu')),
+    CONSTRAINT chk_nombre_bids CHECK (nombre_bids_ouverts >= 0)
+);
+
+-- =============================================================================
+-- 21. Table : PHOTO_PRODUIT
+-- =============================================================================
+CREATE TABLE photo_produit (
+    id_photo UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_lot UUID NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
+    chemin_url VARCHAR(512) NOT NULL,
+    date_upload TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =============================================================================
+-- 6. Table : CERTIFICAT (Chaînage de Hash Local pour l'anti-falsification)
+-- =============================================================================
+CREATE TABLE certificat (
+    id_certificat UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_lot UUID UNIQUE NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    hash_courant VARCHAR(64) UNIQUE NOT NULL,
+    hash_parent VARCHAR(64) UNIQUE NULL,
+    score_qualite DECIMAL(4,2) NOT NULL,
+    date_emission TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_expiration_estimee DATE NOT NULL,
+    CONSTRAINT chk_score_qualite CHECK (score_qualite >= 0.00 AND score_qualite <= 5.00)
+);
+
+-- =============================================================================
+-- 7. Table : COMMANDE
+-- =============================================================================
+CREATE TABLE commande (
+    id_commande UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    statut_commande VARCHAR(30) NOT NULL DEFAULT 'Initiée',
+    montant_total DECIMAL(12,2) NOT NULL,
+    devise VARCHAR(5) NOT NULL,
+    CONSTRAINT chk_statut_commande CHECK (statut_commande IN ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'En litige', 'Clôturée')),
+    CONSTRAINT chk_montant_total CHECK (montant_total >= 0.00),
+    CONSTRAINT chk_devise_commande CHECK (devise IN ('FCFA', 'EUR', 'USD'))
+);
+
+-- =============================================================================
+-- 8. Table : COMPOSER (Table associative N:N Commande <-> Lot)
+-- =============================================================================
+CREATE TABLE composer (
+    id_commande UUID REFERENCES commande(id_commande) ON DELETE CASCADE,
+    id_lot UUID REFERENCES lot_produit(id_lot) ON DELETE RESTRICT,
+    quantite_commandee DECIMAL(12,2) NOT NULL,
+    prix_unitaire_facture DECIMAL(12,2) NOT NULL,
+    PRIMARY KEY (id_commande, id_lot),
+    CONSTRAINT chk_quantite_commandee CHECK (quantite_commandee > 0.00),
+    CONSTRAINT chk_prix_unitaire_facture CHECK (prix_unitaire_facture > 0.00)
+);
+
+-- =============================================================================
+-- 9. Table : TRANSACTION
+-- =============================================================================
+CREATE TABLE transaction (
+    id_transaction UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_commande UUID UNIQUE NOT NULL REFERENCES commande(id_commande) ON DELETE CASCADE,
+    mode_paiement VARCHAR(50) NOT NULL,
+    montant_declare DECIMAL(12,2) NOT NULL,
+    devise VARCHAR(5) NOT NULL,
+    statut_confirmation VARCHAR(40) NOT NULL DEFAULT 'En attente',
+    date_declaration TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_confirmation_effective TIMESTAMP NULL,
+    CONSTRAINT chk_montant_declare CHECK (montant_declare > 0.00),
+    CONSTRAINT chk_devise_transaction CHECK (devise IN ('FCFA', 'EUR', 'USD')),
+    CONSTRAINT chk_statut_confirmation CHECK (statut_confirmation IN ('En attente', 'Confirmé par le vendeur', 'Confirmé par l''acheteur', 'Doublement confirmé', 'En litige'))
+);
+
+-- =============================================================================
+-- 10. Table : TRAJET_TRANSPORT
+-- =============================================================================
+CREATE TABLE trajet_transport (
+    id_trajet UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_commande UUID UNIQUE NOT NULL REFERENCES commande(id_commande) ON DELETE CASCADE,
+    id_vehicule UUID NULL REFERENCES vehicule(id_vehicule) ON DELETE SET NULL,
+    lieu_chargement VARCHAR(255) NOT NULL,
+    lieu_livraison VARCHAR(255) NOT NULL,
+    date_depart_prevue TIMESTAMP NOT NULL,
+    date_livraison_effective TIMESTAMP NULL,
+    tarif_transport DECIMAL(12,2) NULL,
+    devise VARCHAR(5) NOT NULL,
+    statut_transport VARCHAR(30) NOT NULL DEFAULT 'En attente d''offre',
+    temperature_iot_moyenne DECIMAL(4,2) NULL,
+    CONSTRAINT chk_tarif_transport CHECK (tarif_transport IS NULL OR tarif_transport >= 0.00),
+    CONSTRAINT chk_devise_transport CHECK (devise IN ('FCFA', 'EUR', 'USD')),
+    CONSTRAINT chk_statut_transport CHECK (statut_transport IN ('En attente d''offre', 'Affecté', 'En transit', 'Livré', 'Annulé'))
+);
+
+-- =============================================================================
+-- 11. Table : CANDIDATURE_TRANSPORT (Table associative N:N Trajet <-> Véhicule)
+-- =============================================================================
+CREATE TABLE candidature_transport (
+    id_trajet UUID REFERENCES trajet_transport(id_trajet) ON DELETE CASCADE,
+    id_vehicule UUID REFERENCES vehicule(id_vehicule) ON DELETE CASCADE,
+    tarif_propose DECIMAL(12,2) NOT NULL,
+    devise VARCHAR(5) NOT NULL,
+    date_soumission TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    statut_candidature VARCHAR(20) NOT NULL DEFAULT 'En attente',
+    PRIMARY KEY (id_trajet, id_vehicule),
+    CONSTRAINT chk_tarif_propose CHECK (tarif_propose > 0.00),
+    CONSTRAINT chk_devise_candidature CHECK (devise IN ('FCFA', 'EUR', 'USD')),
+    CONSTRAINT chk_statut_candidature CHECK (statut_candidature IN ('En attente', 'Acceptée', 'Refusée'))
+);
+
+-- =============================================================================
+-- 12. Table : ENTREPOT
+-- =============================================================================
+CREATE TABLE entrepot (
+    id_entrepot UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    nom_entrepot VARCHAR(150) NOT NULL,
+    capacite_volume_total DECIMAL(8,2) NOT NULL,
+    capacite_volume_disponible DECIMAL(8,2) NOT NULL,
+    adresse VARCHAR(255) NOT NULL,
+    localisation_latitude DECIMAL(9,6) NOT NULL,
+    localisation_longitude DECIMAL(9,6) NOT NULL,
+    CONSTRAINT chk_capacite_volume_total CHECK (capacite_volume_total > 0.00),
+    CONSTRAINT chk_capacite_volume_dispo CHECK (capacite_volume_disponible >= 0.00 AND capacite_volume_disponible <= capacite_volume_total)
+);
+
+-- =============================================================================
+-- 13. Table : STOCKER (Table associative N:N Entrepot <-> Lot)
+-- =============================================================================
+CREATE TABLE stocker (
+    id_entrepot UUID REFERENCES entrepot(id_entrepot) ON DELETE CASCADE,
+    id_lot UUID REFERENCES lot_produit(id_lot) ON DELETE RESTRICT,
+    quantite_stockee_kg INT NOT NULL,
+    date_entree DATE NOT NULL DEFAULT CURRENT_DATE,
+    date_sortie DATE NULL,
+    PRIMARY KEY (id_entrepot, id_lot),
+    CONSTRAINT chk_quantite_stockee CHECK (quantite_stockee_kg > 0)
+);
+
+-- =============================================================================
+-- 14. Table : ASSURANCE (Version 3NF - Sans clé agriculteur redondante)
+-- =============================================================================
+CREATE TABLE assurance (
+    id_assurance UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_lot UUID UNIQUE NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
+    id_utilisateur_assureur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    type_police VARCHAR(100) NOT NULL,
+    montant_couverture DECIMAL(12,2) NOT NULL,
+    statut_contrat VARCHAR(30) NOT NULL DEFAULT 'Actif',
+    date_debut DATE NOT NULL,
+    date_fin DATE NOT NULL,
+    CONSTRAINT chk_montant_couverture CHECK (montant_couverture > 0.00),
+    CONSTRAINT chk_statut_contrat CHECK (statut_contrat IN ('Actif', 'Réclamé', 'Indemnisé', 'Expiré')),
+    CONSTRAINT chk_dates CHECK (date_debut < date_fin)
+);
+
+-- =============================================================================
+-- 15. Table : ARTICLE_BLOG
+-- =============================================================================
+CREATE TABLE article_blog (
+    id_article UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    titre VARCHAR(200) NOT NULL,
+    contenu TEXT NOT NULL,
+    statut_article VARCHAR(20) NOT NULL DEFAULT 'Brouillon',
+    date_publication TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_statut_article CHECK (statut_article IN ('Brouillon', 'Publié'))
+);
+
+-- =============================================================================
+-- 16. Table : TELE_CONSULTATION
+-- =============================================================================
+CREATE TABLE tele_consultation (
+    id_consultation UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur_agriculteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_utilisateur_expert UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE RESTRICT,
+    date_heure_prevue TIMESTAMP NOT NULL,
+    lien_visioconference VARCHAR(255) NULL,
+    statut_consultation VARCHAR(30) NOT NULL DEFAULT 'Planifiée',
+    tarif_consultation DECIMAL(10,2) NOT NULL,
+    CONSTRAINT chk_statut_consultation CHECK (statut_consultation IN ('Planifiée', 'Confirmée', 'Terminée', 'Annulée')),
+    CONSTRAINT chk_tarif_consultation CHECK (tarif_consultation >= 0.00)
+);
+
+-- =============================================================================
+-- 17. Table : EVALUATION_UTILISATEUR
+-- =============================================================================
+CREATE TABLE evaluation_utilisateur (
+    id_evaluation_utilisateur UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_auteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_cible UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_commande UUID NULL REFERENCES commande(id_commande) ON DELETE SET NULL,
+    note INT NOT NULL,
+    commentaire TEXT NULL,
+    date_evaluation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_note_utilisateur CHECK (note >= 1 AND note <= 5)
+);
+
+-- =============================================================================
+-- 18. Table : EVALUATION_ARTICLE
+-- =============================================================================
+CREATE TABLE evaluation_article (
+    id_evaluation_article UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_article UUID NOT NULL REFERENCES article_blog(id_article) ON DELETE CASCADE,
+    note INT NOT NULL,
+    commentaire TEXT NULL,
+    date_evaluation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_note_article CHECK (note >= 1 AND note <= 5)
+);
+
+-- =============================================================================
+-- 19. Table : BID (Système de négociation dynamique)
+-- =============================================================================
+CREATE TABLE bid (
+    id_bid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_lot UUID NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
+    id_acheteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    quantite_proposee DECIMAL(12,2) NOT NULL,
+    prix_unitaire_propose DECIMAL(12,2) NOT NULL,
+    devise VARCHAR(5) NOT NULL,
+    statut_bid VARCHAR(20) NOT NULL DEFAULT 'En attente',
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_quantite_proposee CHECK (quantite_proposee > 0.00),
+    CONSTRAINT chk_prix_propose CHECK (prix_unitaire_propose > 0.00),
+    CONSTRAINT chk_devise_bid CHECK (devise IN ('FCFA', 'EUR', 'USD')),
+    CONSTRAINT chk_statut_bid CHECK (statut_bid IN ('En attente', 'Accepte', 'Refuse', 'Expire'))
+);
+
+-- =============================================================================
+-- 20. Table : MESSAGE_TCHAT (Messagerie contextuelle fermée)
+-- =============================================================================
+CREATE TABLE message_tchat (
+    id_message UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_bid UUID NOT NULL REFERENCES bid(id_bid) ON DELETE CASCADE,
+    id_expediteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    contenu_texte TEXT NOT NULL,
+    date_envoi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+-- =============================================================================
+--                 LOGIQUE APPLICATIVE INTERNE (TRIGGERS & PROCEDURES)
+-- =============================================================================
+
+--------------------------------------------------------------------------------
+-- TRIGGER 1 : Calcul automatique du Chaînage de Hash Local (Certificat)
+--------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_chainage_hash_certificat()
+RETURNS TRIGGER AS $$
+DECLARE
+    last_hash VARCHAR(64);
+BEGIN
+    -- Récupération du hash_courant du dernier certificat chronologique
+    SELECT hash_courant INTO last_hash 
+    FROM certificat 
+    ORDER BY date_emission DESC 
+    LIMIT 1;
+    
+    -- Assignation du hash parent (NULL si premier certificat)
+    NEW.hash_parent := last_hash;
+    
+    -- Calcul cryptographique SHA-256 du certificat courant
+    NEW.hash_courant := encode(digest(
+        concat(
+            NEW.id_certificat::text, 
+            NEW.id_lot::text, 
+            NEW.score_qualite::text, 
+            COALESCE(NEW.hash_parent, 'SEED_AGRIPARTNERS_2026')
+        ), 
+        'sha256'
+    ), 'hex');
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_chainage_hash_certificat
+BEFORE INSERT ON certificat
+FOR EACH ROW
+EXECUTE FUNCTION fn_chainage_hash_certificat();
+
+
+--------------------------------------------------------------------------------
+-- TRIGGER 2 : Synchronisation dynamique du compteur 'nombre_bids_ouverts'
+--------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_update_nombre_bids_ouverts()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- En cas d'insertion d'un bid à l'état 'En attente'
+    IF (TG_OP = 'INSERT') THEN
+        IF (NEW.statut_bid = 'En attente') THEN
+            UPDATE lot_produit 
+            SET nombre_bids_ouverts = nombre_bids_ouverts + 1 
+            WHERE id_lot = NEW.id_lot;
+        END IF;
+    
+    -- En cas de mise à jour du statut du bid
+    ELSIF (TG_OP = 'UPDATE') THEN
+        -- Si le bid passe de 'En attente' à un statut clos (Accepte, Refuse, Expire)
+        IF (OLD.statut_bid = 'En attente' AND NEW.statut_bid <> 'En attente') THEN
+            UPDATE lot_produit 
+            SET nombre_bids_ouverts = GREATEST(0, nombre_bids_ouverts - 1) 
+            WHERE id_lot = NEW.id_lot;
+        -- Si un bid clos repasse (rarely) à l'état 'En attente'
+        ELSIF (OLD.statut_bid <> 'En attente' AND NEW.statut_bid = 'En attente') THEN
+            UPDATE lot_produit 
+            SET nombre_bids_ouverts = nombre_bids_ouverts + 1 
+            WHERE id_lot = NEW.id_lot;
+        END IF;
+        
+    -- En cas de suppression du bid
+    ELSIF (TG_OP = 'DELETE') THEN
+        IF (OLD.statut_bid = 'En attente') THEN
+            UPDATE lot_produit 
+            SET nombre_bids_ouverts = GREATEST(0, nombre_bids_ouverts - 1) 
+            WHERE id_lot = OLD.id_lot;
+        END IF;
+    END IF;
+    
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_update_bids_count
+AFTER INSERT OR UPDATE OR DELETE ON bid
+FOR EACH ROW
+EXECUTE FUNCTION fn_update_nombre_bids_ouverts();
+
+
+--------------------------------------------------------------------------------
+-- PROCÉDURE STOCKÉE : Validation d'un Bid (OP-20) & Mutex de Stock (ROG-08)
+--------------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE pr_accepter_bid(p_id_bid UUID)
+AS $$
+DECLARE
+    v_id_lot UUID;
+    v_id_acheteur UUID;
+    v_quantite_proposee DECIMAL(12,2);
+    v_prix_unitaire DECIMAL(12,2);
+    v_devise VARCHAR(5);
+    v_stock_actuel DECIMAL(12,2);
+    v_nouveau_stock DECIMAL(12,2);
+    v_id_commande UUID;
+BEGIN
+    -- 1. Récupération et vérification de l'existence du Bid
+    SELECT id_lot, id_acheteur, quantite_proposee, prix_unitaire_propose, devise
+    INTO v_id_lot, v_id_acheteur, v_quantite_proposee, v_prix_unitaire, v_devise
+    FROM bid 
+    WHERE id_bid = p_id_bid AND statut_bid = 'En attente';
+    
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Le bid spécifié n''existe pas ou n''est plus en attente.';
+    END IF;
+    
+    -- 2. VERROU MUTEX (SELECT FOR UPDATE) pour éviter la survente simultanée
+    SELECT quantite_disponible INTO v_stock_actuel 
+    FROM lot_produit 
+    WHERE id_lot = v_id_lot 
+    FOR UPDATE;
+    
+    -- 3. Vérification des stocks physiques
+    IF v_stock_actuel < v_quantite_proposee THEN
+        RAISE EXCEPTION 'Stock insuffisant pour valider cette offre de bid (Stock disponible: %, Offre: %).', v_stock_actuel, v_quantite_proposee;
+    END IF;
+    
+    -- 4. Déduction logique et physique du stock du lot
+    v_nouveau_stock := v_stock_actuel - v_quantite_proposee;
+    
+    UPDATE lot_produit 
+    SET quantite_disponible = v_nouveau_stock,
+        statut_lot = CASE WHEN v_nouveau_stock = 0.00 THEN 'Vendu' ELSE 'Disponible' END
+    WHERE id_lot = v_id_lot;
+    
+    -- 5. Passage du Bid sélectionné à 'Accepte'
+    UPDATE bid 
+    SET statut_bid = 'Accepte' 
+    WHERE id_bid = p_id_bid;
+    
+    -- 6. Génération automatique de la commande liée (Liaison bid -> commande)
+    INSERT INTO commande (id_utilisateur, statut_commande, montant_total, devise)
+    VALUES (v_id_acheteur, 'Initiée', (v_quantite_proposee * v_prix_unitaire), v_devise)
+    RETURNING id_commande INTO v_id_commande;
+    
+    -- Ajout dans la table de composition
+    INSERT INTO composer (id_commande, id_lot, quantite_commandee, prix_unitaire_facture)
+    VALUES (v_id_commande, v_id_lot, v_quantite_proposee, v_prix_unitaire);
+    
+    -- 7. EXPIRATION EN CASCADE (Anti-survente) : Expiration de tous les autres bids en attente 
+    -- devenus incompatibles avec le nouveau stock disponible
+    UPDATE bid 
+    SET statut_bid = 'Expire' 
+    WHERE id_lot = v_id_lot 
+      AND id_bid <> p_id_bid 
+      AND statut_bid = 'En attente'
+      AND quantite_proposee > v_nouveau_stock;
+      
+    COMMIT;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- =============================================================================
+--                    OPTIMISATIONS PHYSIQUES (INDEXATIONS)
+-- =============================================================================
+
+-- Authentification & Onboarding (ULT-01)
+CREATE INDEX idx_utilisateur_email ON utilisateur(email);
+CREATE INDEX idx_utilisateur_telephone ON utilisateur(telephone);
+CREATE INDEX idx_utilisateur_username ON utilisateur(nom_utilisateur);
+
+-- Requêtes Marketplace & Compteurs (ULT-02 & ULT-04)
+CREATE INDEX idx_lot_statut ON lot_produit(statut_lot);
+CREATE INDEX idx_lot_vendeur ON lot_produit(id_utilisateur);
+CREATE INDEX idx_lot_bids_ouverts ON lot_produit(nombre_bids_ouverts);
+CREATE INDEX idx_photo_produit_lot ON photo_produit(id_lot);
+
+-- Négociation Bids & Messagerie (ULT-04)
+CREATE INDEX idx_bid_lot ON bid(id_lot);
+CREATE INDEX idx_bid_acheteur ON bid(id_acheteur);
+CREATE INDEX idx_bid_statut ON bid(statut_bid);
+CREATE INDEX idx_message_tchat_bid ON message_tchat(id_bid);
+
+-- Logistique & IoT (ULT-03)
+CREATE INDEX idx_trajet_commande ON trajet_transport(id_commande);
+CREATE INDEX idx_candidature_trajet ON candidature_transport(id_trajet);
+
+-- Évaluations (ULT-05)
+CREATE INDEX idx_eval_user_cible ON evaluation_utilisateur(id_cible);
+CREATE INDEX idx_eval_article_cible ON evaluation_article(id_article);

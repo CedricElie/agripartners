@@ -1,0 +1,72 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets
+secrets/
+credentials.json
+*service-account*.json
+
+# Private keys, SSH keys & certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_ed25519*
+
+# Local agent configs & rules (contains SSH/VM details)
+.agents/
+.gemini/
+
+# IDE & Editor
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+*.sw?
+*.swo
+*.swp
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.local
+
+# Database backups & dumps
+*.sql
+!design/agp_mpd.sql
+*.sql.gz
+*.dump
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+backup_*/
+
+# Docker & containers
+.docker/
+docker-compose.override.yml
+docker-compose.local.yml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+Thumbs.db
+
+# Prisma
+/generated/
+prisma/migrations/*.dev.sql

@@ -1,0 +1,62 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                     INDEXATION DES MODÈLES DE CONCEPTION                    #
+#                                  (MERISE)                                   #
+###############################################################################
+
+Ce document sert de guide d'indexation pour les quatre niveaux de la méthode 
+MERISE appliqués à la conception de la plateforme B2B AgriPartners.
+
+===============================================================================
+1. LE NIVEAU CONCEPTUEL (Le "Quoi ?")
+===============================================================================
+On définit les objectifs de la plateforme et les besoins fondamentaux sans se 
+soucier des contraintes humaines ou techniques.
+
+-   **Côté Données : Le MCD (Modèle Conceptuel des Données)**
+    *   *But :* Représenter la réalité sous forme d'Entités, d'Attributs et d'Associations.
+    *   *Fichier Projet :* **[design/agp_mcd.txt](design/agp_mcd.txt)**
+
+-   **Côté Traitements : Le MCT (Modèle Conceptuel des Traitements)**
+    *   *But :* Modéliser le comportement événementiel de la plateforme (16 Opérations).
+    *   *Fichier Projet :* **[design/agp_mct.txt](design/agp_mct.txt)**
+
+===============================================================================
+2. LE NIVEAU ORGANISATIONNEL (Le "Qui ? Quand ? Où ?")
+===============================================================================
+On intègre les contraintes de rôles, de sécurité, géographiques et temporelles.
+
+-   **Côté Données : Le MOD (Modèle Organisationnel des Données)**
+    *   *But :* Définir la sécurité des accès, la matrice CRUD des rôles et les règles de confidentialité.
+    *   *Fichier Projet :* **[design/agp_mod.txt](design/agp_mod.txt)**
+
+-   **Côté Traitements : Le MOT (Modèle Organisationnel des Traitements)**
+    *   *But :* Décrire l'enchaînement des tâches (manuelles vs automatiques), les acteurs, temps et lieux associés.
+    *   *Fichier Projet :* **[design/agp_mot.txt](design/agp_mot.txt)**
+
+===============================================================================
+3. LE NIVEAU LOGIQUE (Le "Avec quel type de technologie ?")
+===============================================================================
+On adapte les modèles à une classe technologique (ex: bases de données relationnelles SQL).
+
+-   **Côté Données : Le MLD (Modèle Logique des Données)**
+    *   *But :* Traduire le MCD en tables relationnelles normalisées (Clés Primaires PK et Clés Étrangères FK).
+    *   *Fichier Projet :* **[design/agp_mld.txt](design/agp_mld.txt)**
+
+-   **Côté Traitements : Le MLT (Modèle Logique des Traitements)**
+    *   *But :* Définir l'architecture logicielle globale et la cinématique des écrans.
+    *   *Fichier Projet :* **[design/agp_mlt.txt](design/agp_mlt.txt)**
+
+
+===============================================================================
+4. LE NIVEAU PHYSIQUE (Le "Comment précisément ?")
+===============================================================================
+Le niveau d'implémentation finale de la plateforme.
+
+-   **Côté Données : Le MPD (Modèle Physique des Données)**
+    *   *But :* Le code SQL brut de création de la base de données (DDL) adapté au SGBDR (ex: PostgreSQL).
+    *   *Fichier Projet :* **[design/agp_mpd.sql](design/agp_mpd.sql)**
+
+
+-   **Côté Traitements : Le MPT (Modèle Physique des Traitements)**
+    *   *But :* Le code source réel de l'application (JavaScript, React, Node.js, etc.).

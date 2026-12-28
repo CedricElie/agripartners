@@ -1,0 +1,539 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                     MODÈLE CONCEPTUEL DES DONNÉES (MCD)                     #
+#                     [VERSION ENRICHIE - STANDARDS 2026]                     #
+###############################################################################
+
+Ce document présente la conception de la base de données d'AgriPartners (AGP) 
+selon la méthode MERISE au niveau conceptuel. Ce modèle est conçu pour être 
+robuste, scalable et prêt à supporter les innovations techniques de 2026.
+
+===============================================================================
+* LE PARADIGME COLLABORATIF B2B : LA CIRCULATION BIDIRECTIONNELLE DE L'INFORMATION *
+===============================================================================
+AgriPartners n'est pas une simple place de marché linéaire ; c'est un écosystème collaboratif B2B dont la valeur repose entièrement sur la circulation et la réciprocité de l'information. 
+
+Chaque acteur, loin d'être un simple participant passif, agit comme un nœud de réseau intelligent qui :
+1. Génère et publie des données structurées spécifiques à son activité (alertes épidémiologiques, rapports de qualité, disponibilités de stockage, tarifs, diagnostics sols, catalogues, besoins).
+2. Consomme et exploite les données émises par les autres maillons pour optimiser ses choix, réduire ses risques et exécuter ses transactions.
+
+Ce modèle d'échange de données direct élimine les asymétries d'information, abaisse les coûts logistiques et de transaction, et assure une transparence et une confiance totales de bout en bout de la chaîne de valeur.
+
+===============================================================================
+I. LES RÈGLES DE GESTION (Regroupées par Acteurs et Rôles)
+===============================================================================
+
+A. RÈGLES TRANSVERSALES & COMPTES (Acteurs Globaux)
+--------------------------------------------------
+* [RG-01] Un UTILISATEUR est identifié de manière unique. Il possède un rôle 
+          principal mais peut activer des profils d'acteurs spécifiques.
+* [RG-02] Un UTILISATEUR peut appartenir à au plus une COOPÉRATIVE (il peut être indépendant). 
+          Une COOPÉRATIVE regroupe de 0 à N UTILISATEURS.
+
+B. L'AGRICULTEUR & LA COOPÉRATIVE (Les Producteurs)
+---------------------------------------------------
+* [RG-03] Un Agriculteur (UTILISATEUR) peut cultiver ou louer de 0 à N TERRAINS. 
+          Un TERRAIN peut être cultivé par 0 à N Agriculteurs au fil du temps.
+* [RG-04] Un Producteur (Agriculteur indépendant ou Coopérative) produit de 0 à N LOTS de produits. 
+          Un LOT_PRODUIT provient d'un et un seul Producteur (UTILISATEUR/COOPÉRATIVE).
+* [RG-05] Un LOT_PRODUIT est rattaché à un et un seul PRODUIT générique du catalogue. 
+          Un PRODUIT du catalogue peut être présent dans 0 à N LOTS.
+* [RG-06] Un Agriculteur peut souscrire de 0 à N ASSURANCES auprès des assureurs.
+* [RG-07] Un Agriculteur ou une Coopérative peut réserver de 0 à N OFFRES_MATERIEL.
+* [RG-08] Un Agriculteur ou une Coopérative peut acheter de 0 à N INTRANTS auprès des boutiques.
+* Flux d'information :
+    - [RG-09] **PUBLIER** : Un producteur publie les offres de vente de ses récoltes (lots disponibles, prix de base, dates de récolte, QR code) ainsi que sa localisation géographique.
+    - [RG-10] **CONSOMMER** : Un producteur consomme les informations sur les prix du marché, les guides de culture IA, les offres de transporteurs et magasiniers disponibles, les articles techniques des experts agronomes et les catalogues d'intrants des boutiques.
+
+C. LE LOUEUR FONCIER (Propriétaire de Terres)
+---------------------------------------------
+* [RG-11] Un Loueur Foncier (UTILISATEUR) peut publier de 0 à N TERRAINS. 
+          Un TERRAIN est publié par un et un seul UTILISATEUR.
+* Flux d'information :
+    - [RG-12] **PUBLIER** : Le loueur foncier publie ses parcelles disponibles à la location ou à la vente (localisation GPS, superficie, type de sol, diagnostic d'accès à l'eau, tarifs).
+    - [RG-13] **CONSOMMER** : Le loueur foncier consomme la demande de parcelles formulée par les agriculteurs à la recherche de nouvelles terres cultivables.
+
+D. LES ACHETEURS (Grossistes, Détaillants, Transformateurs, Consommateurs)
+--------------------------------------------------------------------------
+* [RG-14] Un Détaillant, Grossiste, Transformateur ou Consommateur (UTILISATEUR) 
+          peut passer de 0 à N COMMANDES. Une COMMANDE est passée par un seul UTILISATEUR.
+* [RG-15] Une COMMANDE concerne de 1 à N LOTS_PRODUITS. Un LOT_PRODUIT peut être concerné 
+          par 0 à N COMMANDES (dans la limite des stocks disponibles).
+* [RG-16] Une COMMANDE donne lieu à une et une seule TRANSACTION financière 
+          réglée hors-plateforme et déclarée par les deux parties pour double confirmation.
+* Flux d'information :
+    - [RG-17] **PUBLIER** : L'acheteur publie ses demandes d'achat spécifiques (volume, prix cible, date), ses appels d'offres de gros volumes (pour les transformateurs industriels) et ses évaluations sur les produits reçus.
+    - [RG-18] **CONSOMMER** : L'acheteur consomme l'offre de récolte disponible (lots), les rapports de traçabilité, les certificats de qualité, les offres de transporteurs pour ses commandes et les prévisions de prix du marché.
+
+E. LE TRANSPORTEUR (Logistique de Transit)
+------------------------------------------
+* [RG-19] Une COMMANDE peut nécessiter de 0 à 1 TRAJET_TRANSPORT. 
+          Un TRAJET_TRANSPORT concerne une et une seule COMMANDE.
+* [RG-20] Un Transporteur (UTILISATEUR) possède de 0 à N VÉHICULES. 
+          Un VÉHICULE appartient à un et un seul Transporteur.
+* [RG-20bis] Un VÉHICULE peut effectuer de 0 à N TRAJETS_TRANSPORTS. 
+             Un TRAJET_TRANSPORT est réalisé par un et un seul VÉHICULE.
+* Flux d'information :
+    - [RG-21] **PUBLIER** : Le transporteur déclare sa localité de base (base logistique) et publie sa flotte de véhicules (avec type de véhicule, immatriculation, capacité poids/volume, capteurs IoT) et ses statuts de livraison en temps réel.
+    - [RG-21bis] **SOUMETTRE DISPONIBILITÉ** : Le transporteur soumet activement la disponibilité d'un de ses véhicules et formule une offre de service pour répondre à une demande d'acheminement logistique spécifique.
+    - [RG-22] **CONSOMMER** : Le transporteur consomme la demande de transport (les livraisons en attente d'affectation) et les trajets optimisés cartographiques calculés par la plateforme.
+
+F. LE MAGASINIER (Entreposage & Stockage)
+-----------------------------------------
+* [RG-23] Un Magasinier (UTILISATEUR) gère de 1 à N ENTREPÔTS. 
+          Un ENTREPÔT est géré par un et un seul Magasinier.
+* [RG-24] Un LOT_PRODUIT peut être stocké dans 0 à 1 ENTREPÔT. 
+          Un ENTREPÔT peut stocker de 0 à N LOTS_PRODUITS.
+* Flux d'information :
+    - [RG-25] **PUBLIER** : Le magasinier publie ses capacités de stockage en direct (m³ libres), les conditions physiques de ses locaux (température contrôlée) et ses grilles tarifaires de stockage.
+    - [RG-26] **CONSOMMER** : Le magasinier consomme la liste des lots de produits agricoles locaux ayant besoin de stockage temporaire et les disponibilités des transporteurs pour organiser le transit des stocks.
+
+G. L'INSPECTEUR DE QUALITÉ (Certificateur)
+------------------------------------------
+* [RG-27] Un Inspecteur (UTILISATEUR) certifie de 0 à N LOTS_PRODUITS. 
+          Un LOT_PRODUIT peut recevoir de 0 à N CERTIFICATS_QUALITE.
+* Flux d'information :
+    - [RG-28] **PUBLIER** : L'inspecteur publie ses rapports d'audit qualité et ses certificats numériques certifiés (grade de qualité, taux d'humidité, etc.) dotés d'une empreinte de chaînage de hash local infalsifiable.
+    - [RG-29] **CONSOMMER** : L'inspecteur consomme les demandes de vérification qualité postées par les acheteurs industriels ou les producteurs désireux de valoriser leurs lots.
+
+H. L'ASSUREUR (Institution Financière)
+--------------------------------------
+* [RG-30] Un Assureur (Institution Financière - UTILISATEUR) propose de 0 à N ASSURANCES. 
+          Un contrat d'assurance concerne un seul Agriculteur et un seul Assureur.
+* Flux d'information :
+    - [RG-31] **PUBLIER** : L'assureur publie ses grilles tarifaires de micro-assurance récolte paramétrique indexées sur les risques climatiques (sécheresse, inondation).
+    - [RG-32] **CONSOMMER** : L'assureur consomme (avec accord) l'historique d'activité de production de l'agriculteur et ses coordonnées parcelles pour évaluer instantanément la solvabilité et le profil de risque.
+
+I. LE LOUEUR DE MATÉRIEL (Prestataire mécanique)
+------------------------------------------------
+* [RG-33] Un Prestataire (UTILISATEUR) peut proposer de 0 à N OFFRES_MATERIEL. 
+          Une offre concerne un matériel disponible à la location.
+* Flux d'information :
+    - [RG-34] **PUBLIER** : Le prestataire de matériel publie ses outils mécanisés disponibles à la location (tracteurs, drones) avec tarifs, localisation et planning de disponibilité en ligne.
+    - [RG-35] **CONSOMMER** : Le prestataire consomme les demandes d'intervention mécanique (besoins de labour, d'irrigation, de récoltes automatisées) émises par les agriculteurs dans son secteur d'activité.
+
+J. LA BOUTIQUE AGRICOLE (Fournisseur d'Intrants)
+------------------------------------------------
+* [RG-36] Une Boutique Agricole (UTILISATEUR) vend de 1 à N INTRANTS. 
+          Un INTRANT est vendu par une et une seule Boutique.
+* Flux d'information :
+    - [RG-37] **PUBLIER** : La boutique publie son catalogue en ligne d'intrants disponibles (semences certifiées, engrais, outillage) avec prix et état des stocks réels.
+    - [RG-38] **CONSOMMER** : La boutique consomme les besoins en intrants exprimés par les agriculteurs environnants et les alertes d'achats groupés d'une même coopérative.
+
+K. L'EXPERT AGRONOME (Ingénieur / Conseiller)
+--------------------------------------------
+* [RG-39] Un Expert Agronome (UTILISATEUR) peut rédiger de 0 à N ARTICLES_BLOG. 
+          Un ARTICLE_BLOG est rédigé par un et un seul Expert Agronome.
+* [RG-40] Un Expert Agronome (UTILISATEUR) peut donner de 0 à N CONSULTATIONS. 
+          Un Agriculteur, une Coopérative ou un Détaillant (UTILISATEUR) peut réserver de 0 à N CONSULTATIONS. 
+          Une CONSULTATION implique un unique Expert Agronome (prestataire) et un unique demandeur.
+* Flux d'information :
+    - [RG-41] **PUBLIER** : L'expert publie ses analyses techniques, ses guides de culture, ses alertes épidémiologiques régionales sur le blog, et ses créneaux de télé-consultation.
+    - [RG-42] **CONSOMMER** : L'expert consomme les questions des agriculteurs (demandes de conseils), les historiques de maladies signalées sur la carte de sa zone, et les évolutions de rendement pour orienter ses recherches et articles.
+
+===============================================================================
+II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
+===============================================================================
+
+-------------------------------------------------------------------------------
+1. Entité : UTILISATEUR
+-------------------------------------------------------------------------------
+* id_utilisateur (Identifiant) : Identifiant unique de l'utilisateur (UUID).
+* nom : Nom de famille.
+* prenom : Prénom.
+* nom_utilisateur : Nom d'utilisateur unique (username).
+* email : Adresse email unique.
+* telephone : Numéro de téléphone (clé pour Mobile Money).
+* mot_de_passe : Hash sécurisé du mot de passe.
+* type_acteur : Rôle principal (Agriculteur, Transporteur, Boutique, etc.).
+* statut_compte : Statut d'avancement du profil (Incomplet, Complet).
+* localite : Ville ou localité de base de l'utilisateur.
+* solde_portefeuille : Solde financier disponible sur la plateforme.
+* localisation_latitude : Coordonnées GPS pour le routage.
+* localisation_longitude : Coordonnées GPS pour le routage.
+* date_inscription : Date de création du compte.
+
+-------------------------------------------------------------------------------
+2. Entité : COOPÉRATIVE
+-------------------------------------------------------------------------------
+* id_cooperative (Identifiant) : Identifiant unique.
+* nom_cooperative : Nom légal de la coopérative.
+* description : Présentation de la coopérative.
+* localisation : Adresse ou coordonnées du siège.
+* date_creation : Date d'enregistrement sur la plateforme.
+
+-------------------------------------------------------------------------------
+3. Entité : TERRAIN
+-------------------------------------------------------------------------------
+* id_terrain (Identifiant) : Identifiant unique.
+* titre_annonce : Titre de l'offre foncière.
+* superficie : Superficie en hectares.
+* type_sol : Caractéristiques géologiques (pH, type argileux, sableux...).
+* statut_dispo : Disponible, Loué, Vendu.
+* prix_location_mensuel : Tarif de location.
+* prix_vente : Prix d'achat total si vente.
+* diagnostic_eau : Présence de puits, rivière ou réseau d'irrigation (Booléen).
+* localisation_gps : Polygone ou coordonnées GPS de la parcelle.
+
+-------------------------------------------------------------------------------
+4. Entité : LOT_PRODUIT
+-------------------------------------------------------------------------------
+* id_lot (Identifiant) : Identifiant unique du lot.
+* quantite_initiale : Quantité récoltée ou conditionnée au départ (ex: en kg, tonnes, packs, sacs).
+* quantite_disponible : Quantité restante en vente ou stockée.
+* unite_mesure : Unité de conditionnement (ex: kg, sac, pack, unité).
+* date_recolte : Date de récolte effective.
+* prix_unitaire_base : Prix conseillé à la vente.
+* devise : Devise monétaire associée au prix ('FCFA', 'EUR', 'USD').
+* description : Description détaillée du lot par le producteur/vendeur (état, qualité, conditionnement).
+* vente_au_detail : Indicateur autorisant la vente et l'achat direct par les consommateurs finaux (Booléen, par défaut Faux).
+* statut_lot : En récolte, En vente, Stocké, Vendu, Périmé.
+* qr_code_traçabilite : Code unique généré pour le scan consommateur.
+
+
+
+-------------------------------------------------------------------------------
+5. Entité : PRODUIT (Catalogue Agricole)
+-------------------------------------------------------------------------------
+* id_produit (Identifiant) : Identifiant unique du produit du catalogue.
+* nom_produit : Nom (ex: Tomate Roma, Maïs Blanc, Cacao Criollo).
+* categorie : Légumes, Céréales, Fruits, Élevage, Cultures de rente.
+* guide_culture_ia : Résumé des bonnes pratiques culturales rédigé par l'IA.
+
+-------------------------------------------------------------------------------
+6. Entité : COMMANDE
+-------------------------------------------------------------------------------
+* id_commande (Identifiant) : Identifiant unique de la transaction commerciale.
+* date_commande : Date et heure de validation de la commande.
+* statut_commande : Initiée, En attente de paiement hors-ligne, En cours de livraison, Livrée & Payée, En litige, Annulée.
+* montant_total : Prix total calculé pour les marchandises.
+
+-------------------------------------------------------------------------------
+7. Entité : TRANSACTION
+-------------------------------------------------------------------------------
+* id_transaction (Identifiant) : Identifiant unique du flux financier hors-plateforme.
+* mode_paiement : Mode convenu (Espèces, Chèque, Mobile Money Hors-Plateforme, Virement).
+* montant_declare : Somme de la transaction déclarée par les acteurs.
+* statut_confirmation : En attente, Confirmé par le vendeur, Confirmé par l'acheteur, Doublement confirmé, Litige déclaré.
+* date_declaration : Date de saisie de la transaction sur AGP.
+* date_confirmation_effective : Date de double confirmation finale.
+
+-------------------------------------------------------------------------------
+8. Entité : TRAJET_TRANSPORT
+-------------------------------------------------------------------------------
+* id_trajet (Identifiant) : Identifiant unique de la course de livraison.
+* lieu_chargement : Adresse ou point GPS de collecte.
+* lieu_livraison : Adresse ou point GPS de destination finale.
+* date_depart_prevue : Date planifiée du transport.
+* date_livraison_effective : Date réelle de dépôt.
+* tarif_transport : Montant facturé pour le transport.
+* statut_transport : En attente, Affecté, En transit, Livré, Annulé.
+* temperature_iot_moyenne : Donnée récoltée par le capteur de froid.
+
+-------------------------------------------------------------------------------
+8bis. Entité : VÉHICULE
+-------------------------------------------------------------------------------
+* id_vehicule (Identifiant) : Identifiant unique du véhicule (UUID).
+* immatriculation : Numéro d'immatriculation du véhicule.
+* type_vehicule : Camion frigorifique, Triporteur, Fourgonnette, Pick-up, etc.
+* capacite_poids : Poids maximal supporté en kilogrammes.
+* capacite_volume : Volume maximal disponible en mètres cubes (m³).
+* localite_vehicule : Localité ou ville de base du véhicule.
+* presence_capteur_iot : Booléen indiquant si un capteur de température IoT est présent.
+* disponible : Booléen indiquant si le véhicule est actuellement disponible.
+
+-------------------------------------------------------------------------------
+9. Entité : ENTREPÔT
+-------------------------------------------------------------------------------
+* id_entrepot (Identifiant) : Identifiant unique de l'entrepôt.
+* nom_entrepot : Nom de l'entrepôt.
+* capacite_totale : Volume ou poids maximal de stockage.
+* capacite_disponible : Espace de stockage libre.
+* conditions_stockage : Température contrôlée, Séchage, Standard.
+* tarif_mensuel_m3 : Coût de stockage par mètre cube.
+* localisation_gps : Coordonnées cartographiques.
+
+-------------------------------------------------------------------------------
+10. Entité : CERTIFICAT_QUALITÉ
+-------------------------------------------------------------------------------
+* id_certificat (Identifiant) : Identifiant unique.
+* grade_qualite : Grade A, Grade B, Grade C.
+* taux_humidite : Pourcentage d'humidité (crucial pour céréales).
+* conformite_pesticides : Conforme, Non conforme (Booléen).
+* hash_courant : Hash SHA-256 combinant ce certificat et le hash_parent (Preuve d'infalsibilité locale).
+* hash_parent : Hash du certificat chronologiquement précédent (Chaînage de traçabilité).
+* date_audit : Date du contrôle.
+
+
+-------------------------------------------------------------------------------
+11. Entité : ASSURANCE
+-------------------------------------------------------------------------------
+* id_assurance (Identifiant) : Identifiant unique du contrat.
+* reference_police : Numéro de police d'assurance.
+* type_couverture : Sécheresse, Inondation, Ravageurs.
+* montant_prime : Coût mensuel/saisonnier de l'assurance.
+* indemnisation_max : Somme maximale remboursée en cas de sinistre.
+* date_debut : Début de validité du contrat.
+* date_fin : Fin de validité du contrat.
+* statut_contrat : Actif, Résilié, Sinistre déclaré, Indemnisé.
+
+-------------------------------------------------------------------------------
+12. Entité : OFFRE_MATÉRIEL
+-------------------------------------------------------------------------------
+* id_offre_materiel (Identifiant) : Identifiant unique de l'offre de machine.
+* nom_materiel : Tracteur Massey Ferguson, Drone d'épandage, etc.
+* tarif_journee : Prix de location à la journée ou à l'hectare.
+* avec_chauffeur : Oui / Non (Booléen).
+* statut_disponibilite : Disponible, Réservé, En maintenance.
+
+-------------------------------------------------------------------------------
+13. Entité : INTRANT
+-------------------------------------------------------------------------------
+* id_intrant (Identifiant) : Identifiant unique de l'intrant.
+* nom_intrant : Nom commercial du produit.
+* type_intrant : Semence, Engrais, Pesticide, Petit outillage.
+* description : Détails d'usage.
+* prix_unitaire : Prix de vente unitaire.
+* quantite_stock : Stock disponible en boutique.
+
+-------------------------------------------------------------------------------
+14. Entité : ARTICLE_BLOG
+-------------------------------------------------------------------------------
+* id_article (Identifiant) : Identifiant unique de l'article de blog.
+* titre : Titre de l'article.
+* contenu : Contenu textuel enrichi de l'article.
+* date_publication : Date et heure de mise en ligne.
+* categorie_article : Thème de l'article (ex: Agronomie, Élevage, Innovation).
+* statut_article : Brouillon, Publié.
+
+-------------------------------------------------------------------------------
+15. Entité : CONSULTATION
+-------------------------------------------------------------------------------
+* id_consultation (Identifiant) : Identifiant unique de la session de conseil.
+* date_creation : Date de demande de la consultation.
+* date_planifiee : Date et heure prévues pour l'entretien.
+* notes_conseil : Notes rédigées par l'expert à l'issue de l'entretien.
+* tarif_consultation : Montant facturé pour la consultation.
+* statut_consultation : Demandée, Planifiée, Réalisée, Annulée.
+
+-------------------------------------------------------------------------------
+16. Entité : EVALUATION_UTILISATEUR
+-------------------------------------------------------------------------------
+* id_evaluation_utilisateur (Identifiant) : Identifiant unique de la note d'acteur.
+* note : Note sur 5 étoiles (Entier de 1 à 5).
+* commentaire : Texte libre expliquant la note.
+* date_evaluation : Date de soumission.
+
+-------------------------------------------------------------------------------
+17. Entité : EVALUATION_ARTICLE
+-------------------------------------------------------------------------------
+* id_evaluation_article (Identifiant) : Identifiant unique de la note d'article.
+* note : Note sur 5 étoiles (Entier de 1 à 5).
+* commentaire : Texte libre expliquant la note.
+* date_evaluation : Date de soumission.
+
+-------------------------------------------------------------------------------
+18. Entité : BID
+-------------------------------------------------------------------------------
+* id_bid (Identifiant) : Identifiant unique du bid de négociation.
+* quantite_proposee : Quantité de produit proposée par l'acheteur.
+* prix_unitaire_propose : Prix unitaire proposé par l'acheteur.
+* devise : Devise monétaire choisie ('FCFA', 'EUR', 'USD').
+* statut_bid : État du bid ('En attente', 'Accepte', 'Refuse', 'Expire').
+* date_creation : Date de soumission du bid.
+
+-------------------------------------------------------------------------------
+19. Entité : MESSAGE_TCHAT
+-------------------------------------------------------------------------------
+* id_message (Identifiant) : Identifiant unique du message.
+* contenu_texte : Contenu textuel brut du message.
+* date_envoi : Date et heure d'envoi.
+
+-------------------------------------------------------------------------------
+20. Entité : PHOTO_PRODUIT
+-------------------------------------------------------------------------------
+* id_photo (Identifiant) : Identifiant unique de la photo.
+* chemin_url : URL de stockage (ex: S3/GCS bucket) ou chemin du fichier.
+* date_upload : Date et heure d'enregistrement de l'image.
+
+
+==============================================================================
+III. LES ASSOCIATIONS ET LEURS CARDINALITÉS
+==============================================================================
+
+
+*   **Appartenir** : COOPÉRATIVE (0,N) <--> (0,1) UTILISATEUR
+    - *Règle :* Une coopérative possède de 0 à N utilisateurs. Un utilisateur 
+      peut appartenir à 0 ou 1 coopérative.
+
+*   **Posséder_Terrain** : UTILISATEUR (0,N) <--> (1,1) TERRAIN
+    - *Règle :* Un utilisateur (vendeur foncier) possède de 0 à N terrains. 
+      Un terrain appartient à un et un seul utilisateur.
+
+*   **Cultiver** : UTILISATEUR (0,N) <--> (0,N) TERRAIN
+    - *Règle :* Un utilisateur (agriculteur) peut cultiver/louer de 0 à N terrains. 
+      Un terrain peut être cultivé par 0 à N agriculteurs au cours du temps.
+    - *Attribut d'association :* date_debut_bail, date_fin_bail.
+
+*   **Produire** : UTILISATEUR (0,N) / COOPÉRATIVE (0,N) <--> (1,1) LOT_PRODUIT
+    - *Règle :* Un lot produit provient d'un unique producteur (qui peut être 
+      un agriculteur indépendant ou une coopérative). Un producteur génère 
+      de 0 à N lots.
+
+*   **Définir_Produit** : PRODUIT (0,N) <--> (1,1) LOT_PRODUIT
+    - *Règle :* Un produit du catalogue définit de 0 à N lots réels. Un lot 
+      concerne un et un seul produit du catalogue.
+
+*   **Posseder_Photo** : LOT_PRODUIT (0,N) <--> (1,1) PHOTO_PRODUIT
+    - *Règle :* Un lot produit peut posséder de 0 à N photos descriptives. Une photo 
+      concerne un et un seul lot produit.
+
+
+*   **Passer_Commande** : UTILISATEUR (0,N) <--> (1,1) COMMANDE
+    - *Règle :* Un utilisateur (acheteur) passe de 0 à N commandes. Une commande 
+      est passée par un et un seul utilisateur.
+
+*   **Composer** : COMMANDE (1,N) <--> (0,N) LOT_PRODUIT
+    - *Règle :* Une commande contient de 1 à N lots de produits. Un lot de 
+      produits peut composer de 0 à N commandes.
+    - *Attribut d'association :* quantite_commandee, prix_facture.
+
+*   **Enregistrer** : COMMANDE (1,1) <--> (1,1) TRANSACTION
+    - *Règle :* Une commande génère une et une seule transaction déclarée hors-plateforme. 
+      Une transaction concerne une et une seule commande.
+
+*   **Acheminer** : TRAJET_TRANSPORT (1,1) <--> (0,1) COMMANDE
+    - *Règle :* Un trajet transporte une unique commande. Une commande peut 
+      faire l'objet de 0 à 1 trajet logistique.
+
+*   **Posseder_Vehicule** : UTILISATEUR (0,N) <--> (1,1) VÉHICULE
+    - *Règle :* Un utilisateur (transporteur) possède de 0 à N véhicules. 
+      Un véhicule appartient à un et un seul transporteur.
+
+*   **Affecter_Vehicule** : VÉHICULE (0,N) <--> (1,1) TRAJET_TRANSPORT
+    - *Règle :* Un véhicule réalise de 0 à N trajets. 
+      Un trajet est affecté à un et un seul véhicule.
+
+*   **Gérer_Entrepot** : UTILISATEUR (0,N) <--> (1,1) ENTREPÔT
+    - *Règle :* Un utilisateur (magasinier) gère de 0 à N entrepôts. Un entrepôt 
+      est géré par un et un seul magasinier.
+
+*   **Stocker** : ENTREPÔT (0,N) <--> (0,1) LOT_PRODUIT
+    - *Règle :* Un entrepôt peut stocker de 0 à N lots. Un lot est stocké dans 
+      0 ou 1 entrepôt.
+    - *Attribut d'association :* date_entree, date_sortie_prevue.
+
+*   **Certifier** : UTILISATEUR (0,N) <--> (0,N) LOT_PRODUIT
+    - *Règle :* Un utilisateur (inspecteur) peut inspecter de 0 à N lots. 
+      Un lot peut être certifié par 0 à N inspecteurs.
+    - *Attribut d'association :* date_inspection, id_certificat (ou entité liée).
+    - *Alternative conceptuelle propre :* LOT_PRODUIT (0,N) <--> (1,1) CERTIFICAT_QUALITÉ 
+      qui est lié (1,1) <--> (0,N) UTILISATEUR (Inspecteur). C'est le modèle retenu.
+
+*   **Assurer** : UTILISATEUR (0,N) <--> (0,N) UTILISATEUR
+    - *Alternative conceptuelle propre avec Entité ASSURANCE :* 
+      UTILISATEUR (Agriculteur) (0,N) <--> (1,1) ASSURANCE <--> (1,1) UTILISATEUR (Assureur).
+
+*   **Louer_Machine** : UTILISATEUR (Agriculteur) (0,N) <--> (0,N) OFFRE_MATÉRIEL
+    - *Règle :* Un agriculteur réserve de 0 à N offres de matériel. Une machine 
+      est louée par 0 à N agriculteurs dans le temps.
+    - *Attribut d'association :* date_debut_loc, date_fin_loc, prix_total_paye.
+
+*   **Vendre_Intrant** : UTILISATEUR (Boutique) (0,N) <--> (1,1) INTRANTS
+    - *Règle :* Une boutique vend de 0 à N intrants. Un intrant est vendu par 
+      une seule boutique.
+
+*   **Acheter_Intrant** : UTILISATEUR (Acheteur) (0,N) <--> (0,N) INTRANTS
+    - *Règle :* Un agriculteur/coopérative commande de 0 à N intrants. Un intrant 
+      peut être commandé par 0 à N acheteurs.
+    - *Attribut d'association :* quantite_intrant, date_achat.
+
+*   **Rédiger_Article** : UTILISATEUR (Expert) (0,N) <--> (1,1) ARTICLE_BLOG
+    - *Règle :* Un expert agronome (utilisateur) peut rédiger de 0 à N articles de blog. 
+      Un article est rédigé par un et un seul expert.
+
+*   **Réserver_Consultation** : UTILISATEUR (Demandeur) (0,N) <--> (1,1) CONSULTATION
+    - *Règle :* Un utilisateur (agriculteur/coopérative/détaillant) peut réserver de 0 à N consultations. 
+      Une consultation est réservée par un et un seul demandeur.
+
+*   **Dispenser_Consultation** : UTILISATEUR (Expert) (0,N) <--> (1,1) CONSULTATION
+    - *Règle :* Un expert agronome (utilisateur) peut dispenser de 0 à N consultations. 
+      Une consultation est dispensée par un et un seul expert.
+
+*   **Donner_Evaluation_Utilisateur** : UTILISATEUR (Auteur) (0,N) <--> (1,1) EVALUATION_UTILISATEUR
+    - *Règle :* Un utilisateur peut émettre de 0 à N évaluations d'acteurs. Une évaluation a un et un seul auteur.
+
+*   **Recevoir_Evaluation_Utilisateur** : UTILISATEUR (Cible) (0,N) <--> (1,1) EVALUATION_UTILISATEUR
+    - *Règle :* Un utilisateur (producteur, transporteur, grossiste, détaillant) peut recevoir de 0 à N évaluations. Une évaluation cible un et un seul utilisateur.
+
+*   **Evaluer_Article** : UTILISATEUR (Auteur) (0,N) <--> (1,1) EVALUATION_ARTICLE
+    - *Règle :* Un utilisateur peut donner de 0 à N avis sur des articles de blog. Une évaluation d'article a un et un seul auteur.
+
+*   **Concerner_Article** : ARTICLE_BLOG (0,N) <--> (1,1) EVALUATION_ARTICLE
+    - *Règle :* Un article de blog peut recevoir de 0 à N avis. Une évaluation d'article concerne un et un seul article de blog.
+
+*   **Negocier_Lot** : LOT_PRODUIT (0,N) <--> (1,1) BID
+    - *Règle :* Un lot de produit annoncé peut faire l'objet de 0 à N bids (offres de prix/quantité concurrentes). Un bid concerne un et un seul lot de produit.
+
+*   **Emettre_Bid** : UTILISATEUR (Acheteur) (0,N) <--> (1,1) BID
+    - *Règle :* Un acheteur (utilisateur) peut émettre de 0 à N bids d'achat. Un bid est émis par un et un seul acheteur.
+
+*   **Lier_Message** : BID (0,N) <--> (1,1) MESSAGE_TCHAT
+    - *Règle :* Un bid de négociation sert de fil de discussion à 0 à N messages de tchat contextuels fermés. Un message de tchat appartient à un et un seul bid de négociation.
+
+*   **Envoyer_Message** : UTILISATEUR (Expéditeur) (0,N) <--> (1,1) MESSAGE_TCHAT
+    - *Règle :* Un utilisateur peut envoyer de 0 à N messages de tchat. Un message est rédigé et envoyé par un et un seul expéditeur.
+
+===============================================================================
+IV. DIAGRAMME DE FLUX ET DE STRUCTURE DU MCD (Mermaid)
+===============================================================================
+
+Le schéma relationnel suivant résume l'architecture conceptuelle des données d'AgriPartners :
+
+```mermaid
+erDiagram
+    UTILISATEUR }o--o| COOPERATIVE : "appartenir (0..1)"
+    UTILISATEUR ||--o{ TERRAIN : "posseder (0..N)"
+    UTILISATEUR }o--o{ TERRAIN : "cultiver / louer (0..N)"
+    
+    UTILISATEUR ||--o{ LOT_PRODUIT : "produire (indep) (0..N)"
+    COOPERATIVE ||--o{ LOT_PRODUIT : "produire (coop) (0..N)"
+    
+    LOT_PRODUIT }o--|| PRODUIT : "definir_produit (1..1)"
+    LOT_PRODUIT }o--o| ENTREPOT : "stocker (0..1)"
+    UTILISATEUR ||--o{ ENTREPOT : "gerer_entrepot (0..N)"
+    
+    LOT_PRODUIT ||--o{ CERTIFICAT_QUALITE : "recevoir (0..N)"
+    UTILISATEUR ||--o{ CERTIFICAT_QUALITE : "certifier (inspecteur) (0..N)"
+    
+    UTILISATEUR ||--o{ COMMANDE : "passer_commande (acheteur) (0..N)"
+    COMMANDE ||--|| TRANSACTION : "enregistrer (1..1)"
+    COMMANDE }o--|{ LOT_PRODUIT : "composer (1..N)"
+    
+    COMMANDE |o--o| TRAJET_TRANSPORT : "acheminer (0..1)"
+    UTILISATEUR ||--o{ VEHICULE : "posseder_vehicule (0..N)"
+    VEHICULE ||--o{ TRAJET_TRANSPORT : "affecter_vehicule (0..N)"
+    
+    UTILISATEUR ||--o{ ASSURANCE : "garantir (assureur) (0..N)"
+    
+    UTILISATEUR ||--o{ OFFRE_MATERIEL : "proposer_machine (0..N)"
+    UTILISATEUR }o--o{ OFFRE_MATERIEL : "louer_machine (0..N)"
+    
+    UTILISATEUR ||--o{ INTRANT : "vendre_intrant (boutique) (0..N)"
+    UTILISATEUR }o--o{ INTRANT : "acheter_intrant (0..N)"
+    
+    UTILISATEUR ||--o{ ARTICLE_BLOG : "rediger (expert) (0..N)"
+    UTILISATEUR ||--o{ CONSULTATION : "reserver (demandeur) (0..N)"
+    UTILISATEUR ||--o{ CONSULTATION : "dispenser (expert) (0..N)"
+
+    UTILISATEUR ||--o{ EVALUATION_UTILISATEUR : "donner_evaluation_user (0..N)"
+    UTILISATEUR ||--o{ EVALUATION_UTILISATEUR : "recevoir_evaluation_user (0..N)"
+    UTILISATEUR ||--o{ EVALUATION_ARTICLE : "evaluer_article (0..N)"
+    ARTICLE_BLOG ||--o{ EVALUATION_ARTICLE : "concerner_article (0..N)"
+
+    LOT_PRODUIT ||--o{ BID : "recevoir_bids (0..N)"
+    UTILISATEUR ||--o{ BID : "emettre_bids (acheteur) (0..N)"
+    BID ||--o{ MESSAGE_TCHAT : "contenir_messages (0..N)"
+    UTILISATEUR ||--o{ MESSAGE_TCHAT : "envoyer_messages (0..N)"
+    LOT_PRODUIT ||--o{ PHOTO_PRODUIT : "posseder_photo (0..N)"
+```

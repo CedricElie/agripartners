@@ -1,0 +1,462 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+// 1. Model : Utilisateur
+// =============================================================================
+model Utilisateur {
+  id_utilisateur        String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  nom                   String      @db.VarChar(100)
+  prenom                String      @db.VarChar(100)
+  nom_utilisateur       String      @unique @db.VarChar(50)
+  email                 String      @unique @db.VarChar(150)
+  telephone             String      @unique @db.VarChar(20)
+  mot_de_passe          String      @db.VarChar(255)
+  type_acteur           String      @db.VarChar(30)
+  statut_compte         String      @default("Incomplet") @db.VarChar(20)
+  is_admin              Boolean     @default(false)
+  localite              String?     @db.VarChar(100)
+  solde_portefeuille    Decimal     @default(0.00) @db.Decimal(12, 2)
+  localisation_latitude  Decimal?    @db.Decimal(9, 6)
+  localisation_longitude Decimal?    @db.Decimal(9, 6)
+  date_inscription      DateTime    @default(now()) @db.Timestamp(6)
+
+  // Relations
+  adhesions             Adherer[]
+  vehicules             Vehicule[]
+  lots                  LotProduit[]
+  certificatsEmis       Certificat[]
+  commandes             Commande[]
+  assurances            Assurance[]
+  articles              ArticleBlog[]
+  consultationsAgri     TeleConsultation[] @relation("AgriculteurConsultations")
+  consultationsExpert   TeleConsultation[] @relation("ExpertConsultations")
+  evaluationsEcrites    EvaluationUtilisateur[] @relation("EvaluationAuteur")
+  evaluationsRecues     EvaluationUtilisateur[] @relation("EvaluationCible")
+  evaluationsArticles   EvaluationArticle[]
+  commentairesArticles  CommentaireArticle[]
+  bids                  Bid[]
+  messages              MessageTchat[]
+
+  @@map("utilisateur")
+}
+
+// =============================================================================
+// 2. Model : Cooperative
+// =============================================================================
+model Cooperative {
+  id_cooperative     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  nom_cooperative    String    @unique @db.VarChar(150)
+  description        String?   @db.Text
+  localisation_siege String    @db.VarChar(255)
+  date_creation      DateTime  @default(now()) @db.Timestamp(6)
+
+  // Relations
+  adherents          Adherer[]
+
+  @@map("cooperative")
+}
+
+// =============================================================================
+// 3. Model : Adherer (Table associative N:N Utilisateur <-> Coopérative)
+// =============================================================================
+model Adherer {
+  id_utilisateur String   @db.Uuid
+  id_cooperative String   @db.Uuid
+  date_adhesion  DateTime @default(now()) @db.Date
+
+  // Relations
+  utilisateur   Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  cooperative   Cooperative @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: Cascade)
+
+  @@id([id_utilisateur, id_cooperative])
+  @@map("adherer")
+}
+
+// =============================================================================
+// 4. Model : Vehicule
+// =============================================================================
+model Vehicule {
+  id_vehicule          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur       String    @db.Uuid
+  immatriculation      String    @unique @db.VarChar(30)
+  type_vehicule        String    @db.VarChar(50)
+  capacite_poids       Int
+  capacite_volume      Decimal   @db.Decimal(6, 2)
+  localite_vehicule    String    @db.VarChar(100)
+  presence_capteur_iot Boolean   @default(false)
+  disponible           Boolean   @default(true)
+
+  // Relations
+  proprietaire         Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  trajets              TrajetTransport[]
+  candidatures         CandidatureTransport[]
+
+  @@map("vehicule")
+}
+
+// =============================================================================
+// 5. Model : LotProduit
+// =============================================================================
+model LotProduit {
+  id_lot                       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur               String    @db.Uuid
+  variete                      String    @db.VarChar(100)
+  date_recolte                 DateTime? @db.Date
+  quantite_disponible          Decimal   @db.Decimal(12, 2)
+  unite_mesure                 String    @db.VarChar(20)
+  prix_unitaire                Decimal   @db.Decimal(12, 2)
+  devise                       String    @db.VarChar(5)
+  type_lot                     String    @db.VarChar(30)
+  statut_lot                   String    @default("Disponible") @db.VarChar(20)
+  description                  String?   @db.Text
+  vente_au_detail              Boolean   @default(false)
+  qr_code_unique               String    @unique @db.VarChar(255)
+  nombre_bids_ouverts          Int       @default(0)
+  localisation_stock_latitude  Decimal   @db.Decimal(9, 6)
+  localisation_stock_longitude Decimal   @db.Decimal(9, 6)
+
+  // Relations
+  proprietaire                 Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  photos                       PhotoProduit[]
+  certificat                   Certificat?
+  compositions                 Composer[]
+  stocks                       Stocker[]
+  assurance                    Assurance?
+  bids                         Bid[]
+
+  @@map("lot_produit")
+}
+
+// =============================================================================
+// 21. Model : PhotoProduit
+// =============================================================================
+model PhotoProduit {
+  id_photo    String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_lot      String   @db.Uuid
+  chemin_url  String   @db.Text
+  date_upload DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  lot         LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+
+  @@map("photo_produit")
+}
+
+// =============================================================================
+// 6. Model : Certificat (Chaînage de Hash Local pour l'anti-falsification)
+// =============================================================================
+model Certificat {
+  id_certificat           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_lot                  String   @unique @db.Uuid
+  id_utilisateur          String   @db.Uuid
+  hash_courant            String   @unique @db.VarChar(64)
+  hash_parent             String?  @unique @db.VarChar(64)
+  score_qualite           Decimal  @db.Decimal(4, 2)
+  date_emission           DateTime @default(now()) @db.Timestamp(6)
+  date_expiration_estimee DateTime @db.Date
+
+  // Relations
+  lot                     LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  inspecteur              Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Restrict)
+
+  @@map("certificat")
+}
+
+// =============================================================================
+// 7. Model : Commande
+// =============================================================================
+model Commande {
+  id_commande      String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur   String   @db.Uuid
+  date_creation    DateTime @default(now()) @db.Timestamp(6)
+  statut_commande  String   @default("Initiée") @db.VarChar(30)
+  montant_total    Decimal  @db.Decimal(12, 2)
+  devise           String   @db.VarChar(5)
+
+  // Relations
+  acheteur         Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Restrict)
+  compositions     Composer[]
+  transaction      Transaction?
+  trajet           TrajetTransport?
+  evaluations      EvaluationUtilisateur[]
+
+  @@map("commande")
+}
+
+// =============================================================================
+// 8. Model : Composer (Table associative N:N Commande <-> Lot)
+// =============================================================================
+model Composer {
+  id_commande           String @db.Uuid
+  id_lot                String @db.Uuid
+  quantite_commandee    Decimal @db.Decimal(12, 2)
+  prix_unitaire_facture Decimal @db.Decimal(12, 2)
+
+  // Relations
+  commande              Commande @relation(fields: [id_commande], references: [id_commande], onDelete: Cascade)
+  lot                   LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Restrict)
+
+  @@id([id_commande, id_lot])
+  @@map("composer")
+}
+
+// =============================================================================
+// 9. Model : Transaction
+// =============================================================================
+model Transaction {
+  id_transaction             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_commande                String    @unique @db.Uuid
+  mode_paiement              String    @db.VarChar(50)
+  montant_declare            Decimal   @db.Decimal(12, 2)
+  devise                     String    @db.VarChar(5)
+  statut_confirmation        String    @default("En attente") @db.VarChar(40)
+  date_declaration           DateTime  @default(now()) @db.Timestamp(6)
+  date_confirmation_effective DateTime? @db.Timestamp(6)
+
+  // Relations
+  commande                   Commande @relation(fields: [id_commande], references: [id_commande], onDelete: Cascade)
+
+  @@map("transaction")
+}
+
+// =============================================================================
+// 10. Model : TrajetTransport
+// =============================================================================
+model TrajetTransport {
+  id_trajet                String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_commande              String    @unique @db.Uuid
+  id_vehicule              String?   @db.Uuid
+  lieu_chargement          String    @db.VarChar(255)
+  lieu_livraison           String    @db.VarChar(255)
+  date_depart_prevue       DateTime  @db.Timestamp(6)
+  date_livraison_effective  DateTime? @db.Timestamp(6)
+  tarif_transport          Decimal?  @db.Decimal(12, 2)
+  devise                   String    @db.VarChar(5)
+  statut_transport         String    @default("En attente d'offre") @db.VarChar(30)
+  temperature_iot_moyenne  Decimal?  @db.Decimal(4, 2)
+
+  // Relations
+  commande                 Commande @relation(fields: [id_commande], references: [id_commande], onDelete: Cascade)
+  vehicule                 Vehicule? @relation(fields: [id_vehicule], references: [id_vehicule], onDelete: SetNull)
+  candidatures             CandidatureTransport[]
+
+  @@map("trajet_transport")
+}
+
+// =============================================================================
+// 11. Model : CandidatureTransport (Table associative N:N Trajet <-> Véhicule)
+// =============================================================================
+model CandidatureTransport {
+  id_trajet          String   @db.Uuid
+  id_vehicule        String   @db.Uuid
+  tarif_propose      Decimal  @db.Decimal(12, 2)
+  devise             String   @db.VarChar(5)
+  date_soumission    DateTime @default(now()) @db.Timestamp(6)
+  statut_candidature String   @default("En attente") @db.VarChar(20)
+
+  // Relations
+  trajet             TrajetTransport @relation(fields: [id_trajet], references: [id_trajet], onDelete: Cascade)
+  vehicule           Vehicule @relation(fields: [id_vehicule], references: [id_vehicule], onDelete: Cascade)
+
+  @@id([id_trajet, id_vehicule])
+  @@map("candidature_transport")
+}
+
+// =============================================================================
+// 12. Model : Entrepot
+// =============================================================================
+model Entrepot {
+  id_entrepot                 String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur              String   @db.Uuid
+  nom_entrepot                String   @db.VarChar(150)
+  capacite_volume_total       Decimal  @db.Decimal(8, 2)
+  capacite_volume_disponible  Decimal  @db.Decimal(8, 2)
+  adresse                     String   @db.VarChar(255)
+  localisation_latitude       Decimal  @db.Decimal(9, 6)
+  localisation_longitude      Decimal  @db.Decimal(9, 6)
+
+  // Relations
+  lots                        Stocker[]
+
+  @@map("entrepot")
+}
+
+// =============================================================================
+// 13. Model : Stocker (Table associative N:N Entrepot <-> Lot)
+// =============================================================================
+model Stocker {
+  id_entrepot          String    @db.Uuid
+  id_lot               String    @db.Uuid
+  quantite_stockee_kg  Int
+  date_entree          DateTime  @default(now()) @db.Date
+  date_sortie          DateTime? @db.Date
+
+  // Relations
+  entrepot             Entrepot @relation(fields: [id_entrepot], references: [id_entrepot], onDelete: Cascade)
+  lot                  LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Restrict)
+
+  @@id([id_entrepot, id_lot])
+  @@map("stocker")
+}
+
+// =============================================================================
+// 14. Model : Assurance
+// =============================================================================
+model Assurance {
+  id_assurance            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_lot                  String   @unique @db.Uuid
+  id_utilisateur_assureur String   @db.Uuid
+  type_police             String   @db.VarChar(100)
+  montant_couverture      Decimal  @db.Decimal(12, 2)
+  statut_contrat          String   @default("Actif") @db.VarChar(30)
+  date_debut              DateTime @db.Date
+  date_fin                DateTime @db.Date
+
+  // Relations
+  lot                     LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  assureur                Utilisateur @relation(fields: [id_utilisateur_assureur], references: [id_utilisateur], onDelete: Restrict)
+
+  @@map("assurance")
+}
+
+// =============================================================================
+// 15. Model : ArticleBlog
+// =============================================================================
+model ArticleBlog {
+  id_article       String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur   String   @db.Uuid
+  titre            String   @db.VarChar(200)
+  contenu          String   @db.Text
+  image_couverture String?  @db.Text
+  statut_article   String   @default("Brouillon") @db.VarChar(20)
+  date_publication DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  auteur           Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Restrict)
+  evaluations      EvaluationArticle[]
+  commentaires     CommentaireArticle[]
+
+  @@map("article_blog")
+}
+
+// =============================================================================
+// 16. Model : TeleConsultation
+// =============================================================================
+model TeleConsultation {
+  id_consultation            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur_agriculteur String   @db.Uuid
+  id_utilisateur_expert      String   @db.Uuid
+  date_heure_prevue          DateTime @db.Timestamp(6)
+  lien_visioconference       String?  @db.VarChar(255)
+  statut_consultation        String   @default("Planifiée") @db.VarChar(30)
+  tarif_consultation         Decimal  @db.Decimal(10, 2)
+
+  // Relations
+  agriculteur                Utilisateur @relation("AgriculteurConsultations", fields: [id_utilisateur_agriculteur], references: [id_utilisateur], onDelete: Cascade)
+  expert                     Utilisateur @relation("ExpertConsultations", fields: [id_utilisateur_expert], references: [id_utilisateur], onDelete: Restrict)
+
+  @@map("tele_consultation")
+}
+
+// =============================================================================
+// 17. Model : EvaluationUtilisateur
+// =============================================================================
+model EvaluationUtilisateur {
+  id_evaluation_utilisateur String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_auteur                 String   @db.Uuid
+  id_cible                  String   @db.Uuid
+  id_commande               String?  @db.Uuid
+  note                      Int
+  commentaire               String?  @db.Text
+  date_evaluation           DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  auteur                    Utilisateur @relation("EvaluationAuteur", fields: [id_auteur], references: [id_utilisateur], onDelete: Cascade)
+  cible                     Utilisateur @relation("EvaluationCible", fields: [id_cible], references: [id_utilisateur], onDelete: Cascade)
+  commande                  Commande? @relation(fields: [id_commande], references: [id_commande], onDelete: SetNull)
+
+  @@map("evaluation_utilisateur")
+}
+
+// =============================================================================
+// 18. Model : EvaluationArticle
+// =============================================================================
+model EvaluationArticle {
+  id_evaluation_article String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur        String   @db.Uuid
+  id_article            String   @db.Uuid
+  note                  Int
+  commentaire           String?  @db.Text
+  date_evaluation       DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  evaluateur            Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  article               ArticleBlog @relation(fields: [id_article], references: [id_article], onDelete: Cascade)
+
+  @@unique([id_utilisateur, id_article])
+  @@map("evaluation_article")
+}
+
+// =============================================================================
+// 19. Model : Bid (Système de négociation dynamique)
+// =============================================================================
+model Bid {
+  id_bid                String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_lot                String   @db.Uuid
+  id_acheteur           String   @db.Uuid
+  quantite_proposee     Decimal  @db.Decimal(12, 2)
+  prix_unitaire_propose Decimal  @db.Decimal(12, 2)
+  devise                String   @db.VarChar(5)
+  statut_bid            String   @default("En attente") @db.VarChar(20)
+  date_creation         DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  lot                   LotProduit @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  acheteur              Utilisateur @relation(fields: [id_acheteur], references: [id_utilisateur], onDelete: Cascade)
+  messages              MessageTchat[]
+
+  @@map("bid")
+}
+
+// =============================================================================
+// 20. Model : MessageTchat (Messagerie contextuelle fermée)
+// =============================================================================
+model MessageTchat {
+  id_message     String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_bid         String   @db.Uuid
+  id_expediteur  String   @db.Uuid
+  contenu_texte  String   @db.Text
+  date_envoi     DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  bid            Bid @relation(fields: [id_bid], references: [id_bid], onDelete: Cascade)
+  expediteur     Utilisateur @relation(fields: [id_expediteur], references: [id_utilisateur], onDelete: Cascade)
+
+  @@map("message_tchat")
+}
+
+// =============================================================================
+// 22. Model : CommentaireArticle
+// =============================================================================
+model CommentaireArticle {
+  id_commentaire   String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_article       String   @db.Uuid
+  id_utilisateur   String   @db.Uuid
+  contenu          String   @db.Text
+  date_commentaire DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  article          ArticleBlog @relation(fields: [id_article], references: [id_article], onDelete: Cascade)
+  auteur           Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+
+  @@map("commentaire_article")
+}

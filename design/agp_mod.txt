@@ -1,0 +1,165 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                   MODÈLE ORGANISATIONNEL DES DONNÉES (MOD)                  #
+#                    [VERSION ENRICHIE - PERSPECTIVES 2026]                   #
+###############################################################################
+
+Ce document présente le Modèle Organisationnel des Données (MOD) d'AgriPartners (AGP).
+Conformément à la méthode MERISE, le MOD fait le pont entre le conceptuel (MCD) et 
+le logique (MLD) en intégrant les contraintes humaines, de sécurité et d'organisation :
+- **QUI** a accès aux données ? (Rôles & Acteurs).
+- **QUELLES** opérations de données sont autorisées ? (Matrice CRUD).
+- **COMMENT** la sécurité et la confidentialité sont structurées ? (Règles Organisationnelles).
+
+===============================================================================
+I. DÉFINITION DES PROFILS ET ACTEURS DE LA PLATEFORME (RÔLES)
+===============================================================================
+Pour assurer la sécurité et la circulation saine de l'information B2B, huit 
+profils organisationnels distincts sont configurés dans la base de données :
+
+1.  **Producteur (Agriculteur / Coopérative) [PRD]** : Publie ses lots agricoles, suit ses parcelles, sollicite des audits de qualité et consulte les experts.
+2.  **Grossiste [GSS]** : Achète des lots agricoles aux producteurs, consolide et reconditionne ces lots pour les republier en "Lots de Gros".
+3.  **Détaillant [DET]** : S'approvisionne en lots de gros auprès des grossistes, divise ces volumes en produits unitaires de détail et les publie sur la marketplace locale.
+4.  **Transporteur [TRA]** : Déclare sa localité opérationnelle et ses véhicules, soumet des offres de disponibilité pour les trajets, et transmet la télémétrie IoT en cours de route.
+5.  **Magasinier [MAG]** : Gère ses entrepôts physiques, déclare les espaces volumétriques de stockage disponibles et enregistre l'entrée/sortie des marchandises.
+6.  **Inspecteur Qualité [INS]** : Audite les lots de récolte et enregistre les certificats de grade et d'humidité dotés d'un chaînage de hash local.
+7.  **Expert Agronome [EXP]** : Rédige des articles techniques sur le blog de la plateforme et dispense des télé-consultations à distance.
+8.  **Administrateur [ADM]** : Supervise la plateforme, arbitre les litiges de double confirmation transactionnelle et valide les nouveaux comptes acteurs.
+
+===============================================================================
+II. MATRICE DE DROITS D'ACCÈS AUX DONNÉES (MATRICE CRUD)
+===============================================================================
+La matrice ci-dessous définit les droits d'accès pour chaque table logique (définie dans le MLD) en fonction du rôle organisationnel de l'utilisateur :
+- **C** : Create (Création / Insertion)
+- **R** : Read (Lecture / Consultation)
+- **U** : Update (Modification / Mise à jour)
+- **D** : Delete (Suppression - Très restreinte en B2B pour des raisons d'historique)
+- **-** : Aucun accès autorisé
+
+| Table / Entité | Producteur [PRD] | Grossiste [GSS] | Détaillant [DET] | Transporteur [TRA] | Magasinier [MAG] | Inspecteur [INS] | Expert [EXP] | Admin [ADM] |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **UTILISATEUR** | R, U (propre) | R, U (propre) | R, U (propre) | R, U (propre) | R, U (propre) | R, U (propre) | R, U (propre) | C, R, U, D |
+| **COOPERATIVE** | C, R, U | R | R | R | R | R | R | C, R, U, D |
+| **ADHERER** | C, R, D | R | R | - | - | - | - | C, R, U, D |
+| **VEHICULE** | R | R | R | C, R, U, D (propres) | R | - | - | C, R, U, D |
+| **LOT_PRODUIT** | C, R, U (propres) | C, R, U (propres) | C, R, U (propres) | R | R, U (stock) | R, U (label) | R | C, R, U, D |
+| **PHOTO_PRODUIT** | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | R | - | - | - | C, R, U, D |
+| **CERTIFICAT** | R | R | R | - | - | C, R, U | - | C, R, U, D |
+
+| **COMMANDE** | C (vente), R, U | C, R, U | C (achat), R, U | R (liée) | R (liée) | - | - | C, R, U, D |
+| **COMPOSER** | C (vente), R | C, R, U | C (achat), R | - | R (liée) | - | - | C, R, U, D |
+| **TRANSACTION** | R, U (double-c) | R, U (double-c) | R, U (double-c) | - | - | - | - | C, R, U, D |
+| **TRAJET_TRANSPORT** | R (liée) | R (liée) | R (liée) | R, U (statut) | R (liée) | - | - | C, R, U, D |
+| **CANDIDATURE_TRANSPORT** | R (reçue) | R (reçue) | R (reçue) | C, R, U, D (propres) | - | - | - | C, R, U, D |
+| **ENTREPOT** | R | R | R | R | C, R, U (propres) | - | - | C, R, U, D |
+| **STOCKER** | R (propre) | R (propre) | R (propre) | R (liée) | C, R, U, D | - | - | C, R, U, D |
+| **ASSURANCE** | C, R | - | - | - | - | - | - | C, R, U, D |
+| **ARTICLE_BLOG** | R | R | R | R | R | R | C, R, U, D (propres) | C, R, U, D |
+| **TELE_CONSULTATION** | C, R, U | - | - | - | - | - | C, R, U | C, R, U, D |
+| **EVALUATION_UTILISATEUR** | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | R | C, R, U | C, R, U, D |
+| **EVALUATION_ARTICLE** | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | C, R, U | R | C, R, U, D |
+| **BID** | C, R, U (propres) | C, R, U (propres) | C, R, U (propres) | - | - | - | - | C, R, U, D |
+| **MESSAGE_TCHAT** | C, R (propres) | C, R (propres) | C, R (propres) | - | - | - | - | C, R, U, D |
+
+
+===============================================================================
+III. RÈGLES ORGANISATIONNELLES DE SÉCURITÉ ET DE CONFIDENTIALITÉ (ROG)
+===============================================================================
+
+-------------------------------------------------------------------------------
+ROG-01 : Protection de la Confidentialité des Informations Personnelles (PII)
+-------------------------------------------------------------------------------
+-   **Règle :** Les coordonnées de contact exactes (numéro de téléphone, adresse exacte, e-mail) d'un producteur ou d'un acheteur ne sont jamais publiques sur le catalogue général.
+-   **Application :** Ces informations ne sont révélées et transmises à la partie adverse (via le Bon de Commande / Bon de mise en relation de l'OP-07) qu'au moment précis où la commande est initiée et verrouillée. Cela protège les acteurs contre le démarchage sauvage hors-plateforme non consenti.
+
+-------------------------------------------------------------------------------
+ROG-02 : Règle d'Isolation Logistique Territoriale
+-------------------------------------------------------------------------------
+-   **Règle :** Un transporteur ne peut pas voir ou postuler à des trajets logistiques situés en dehors de sa zone d'action géographique déclarée.
+-   **Application :** Le système filtre automatiquement les offres de trajets publiées (`TRAJET_TRANSPORT`) pour ne présenter au transporteur que les demandes d'acheminement dont la localité de chargement ou de livraison se trouve à proximité de la localité de base déclarée de ses véhicules.
+
+-------------------------------------------------------------------------------
+ROG-03 : Règle d'Immutabilité de la Certification (Chaînage de Hash Local)
+-------------------------------------------------------------------------------
+-   **Règle :** Une fois le certificat de qualité d'un lot enregistré avec son chaînage de hash local cryptographique par un Inspecteur Qualité, aucune entité (y compris le producteur, le propriétaire ou un administrateur) ne peut falsifier ce certificat sans briser l'intégrité de la chaîne.
+-   **Application :** L'historique d'audit qualité est figé en lecture seule pour tous les utilisateurs. Tout changement de note invalide mathématiquement le `hash_courant` et déclenche une alerte de sécurité. Si un lot est altéré physiquement, un nouveau contrôle doit être effectué, générant un nouveau certificat chaîné.
+
+
+-------------------------------------------------------------------------------
+ROG-04 : Règle d'Isolation Financière (Portefeuille)
+-------------------------------------------------------------------------------
+-   **Règle :** La colonne `solde_portefeuille` d'un utilisateur est strictement confidentielle. Aucun acteur de la plateforme n'a le droit de lire le solde financier ou l'historique complet des transactions d'un tiers.
+-   **Application :** Les requêtes SQL de l'API REST limitent strictement la lecture du profil d'autrui aux données publiques métiers (nom, type d'acteur, note de confiance, localité). Le solde n'est lisible que par l'utilisateur connecté lui-même.
+
+-------------------------------------------------------------------------------
+ROG-05 : Règle d'Arbitrage et Double Signature
+-------------------------------------------------------------------------------
+-   **Règle :** Pour éviter les fraudes lors des règlements hors-ligne, le statut d'une commande ne peut passer à "Clôturée / Livrée" que si le vendeur ET l'acheteur déclarent tous deux la bonne fin de la transaction.
+-   **Application :** En cas de discordance (ex: l'un déclare "payé" et l'autre "litige"), la commande passe automatiquement sous le contrôle organisationnel de l'Administrateur, qui est le seul rôle à disposer des droits de modification forcée de la table `TRANSACTION` pour trancher après enquête.
+
+-------------------------------------------------------------------------------
+ROG-06 : Évaluation Uniquement Après Double Confirmation (Spam-blocker)
+-------------------------------------------------------------------------------
+-   **Règle :** Un utilisateur ne peut émettre d'évaluation sur un autre acteur (`EVALUATION_UTILISATEUR`) que si une transaction B2B (`TRANSACTION`) ou logistique (`TRAJET_TRANSPORT`) les a officiellement mis en relation et a été "Doublement confirmée / Clôturée".
+-   **Application :** Les requêtes de création d'évaluation sont refusées par l'API si aucun identifiant de commande commune clôturée n'est fourni, évitant ainsi le spam de faux avis.
+
+-------------------------------------------------------------------------------
+ROG-07 : Confidentialité Absolue des Enchères (B2B Private Bidding)
+-------------------------------------------------------------------------------
+-   **Règle :** Les détails financiers et volumétriques d'un `BID` ne sont visibles que par l'acheteur émetteur et le vendeur propriétaire du lot.
+-   **Application :** Les requêtes de consultation du catalogue renvoient le compteur public anonymisé `nombre_bids_ouverts`. Les lignes individuelles et historiques de `BID` sont filtrées au niveau de la couche API en vérifiant la correspondance de session UUID avec l'émetteur ou le destinataire légitime.
+
+-------------------------------------------------------------------------------
+ROG-08 : Gestion Mutex de Stock & Anti-Survente Logique
+-------------------------------------------------------------------------------
+-   **Règle :** L'acceptation d'un bid entraîne la déduction immédiate de stock et la mise hors-jeu (expiration automatique) de tous les autres bids dont la quantité demandée dépasse le stock restant du lot.
+-   **Application :** Le processus d'acceptation de bid de l'OP-20 s'exécute dans une transaction de base de données isolée et verrouillée (`SELECT FOR UPDATE` sur `LOT_PRODUIT`) pour prévenir les race conditions de sur-réservation.
+
+-------------------------------------------------------------------------------
+ROG-09 : Isolation de la Messagerie par Bid (Contextual Chat Lock)
+-------------------------------------------------------------------------------
+-   **Règle :** Un fil de discussion de tchat (`MESSAGE_TCHAT`) est verrouillé au contexte d'un `BID` spécifique. Un utilisateur ne peut lire ou envoyer de messages dans un fil de tchat que s'il est l'acheteur émetteur ou le vendeur concerné par ce Bid.
+-   **Application :** L'API REST applique une clause `WHERE` stricte liant le jeton de session de l'expéditeur aux clés étrangères du Bid parent pour toute lecture/écriture de message.
+
+-------------------------------------------------------------------------------
+ROG-10 : Droit de Propriété et Verrouillage d'Auteur (Ownership Authorization Lock)
+-------------------------------------------------------------------------------
+-   **Règle :** Un utilisateur ne peut en aucun cas modifier (U) ou supprimer (D) une annonce, offre ou publication (Lot de produit, Véhicule, Entrepôt, Article de blog, Candidature de transport) dont il n'est pas le créateur originel (propriétaire par liaison de clé étrangère `id_utilisateur`).
+-   **Application :** Les contrôleurs de la couche API REST (Back-end) valident systématiquement que l'identifiant utilisateur extrait du jeton JWT de la session de l'appelant correspond exactement à la clé `id_utilisateur` associée à la ressource ciblée en base de données avant d'exécuter toute modification ou suppression. Tout écart produit immédiatement une erreur de sécurité HTTP 403 Forbidden. Les modifications par des tiers autorisés sont limitées aux champs fonctionnels délégués (ex: modification exclusive de la qualité par un inspecteur, ou de la quantité stockée par un magasinier).
+
+-------------------------------------------------------------------------------
+ROG-11 : Règle de Vente Directe au Consommateur Final (B2C Direct Buy)
+-------------------------------------------------------------------------------
+-   **Règle :** Un consommateur final [CNS] ne peut voir (R) ou placer des offres/bids (C) sur un lot d'origine agricole brut que si l'agriculteur a explicitement coché la case "vente au détail" (`vente_au_detail = TRUE`) lors de sa publication. Dans le cas contraire, ces lots lui sont invisibles et inaccessibles.
+-   **Application :** Les requêtes SQL de recherche de lots exécutées pour les consommateurs incluent systématiquement la clause restrictive `AND (type_lot = 'Détail' OR (type_lot = 'Agricole' AND vente_au_detail = TRUE))`. Tout essai de placement d'offre direct sur un lot B2B privé par un consommateur final est rejeté avec un code HTTP 403 Forbidden par le middleware d'habilitation.
+
+===============================================================================
+IV. CYCLE DE VIE ORGANISATIONNEL DES DONNÉES CLÉS
+===============================================================================
+
+
+Le MOD régit le cycle de vie des états métiers stockés dans la base de données :
+
+```
+1. Cycle de vie du LOT_PRODUIT :
+   [En récolte (Standard)] ──> [En vente (Marketplace)] ──> [Réservé (Commande Initiée)] ──> [Vendu (Confirmé)]
+                                        │
+                                        └──> [Suspendu (Audit qualité défaillant ou litige)]
+
+2. Cycle de vie du TRAJET_TRANSPORT :
+   [En attente d'offre] ──> [Candidatures déposées] ──> [Affecté au Véhicule] ──> [En cours (IoT actif)] ──> [Livré]
+
+3. Cycle de vie de la TRANSACTION :
+   [En attente] ──> [Confirmé par le Vendeur] ──> [Doublement confirmé (Clôturé)]
+        │                    │
+        │                    └──> [Litige ouvert par l'Acheteur] ──> [Arbitrage Admin]
+        │
+        └──> [Confirmé par l'Acheteur] ──> [Litige ouvert par le Vendeur] ──> [Arbitrage Admin]
+
+4. Cycle de vie du BID (Enchères / Négociation) :
+   [En attente (Soumis)] ──> [Accepté (Commande automatique générée)]
+         │
+         ├──> [Refusé (Par le Vendeur)]
+         │
+         └──> [Expiré (Suite à survente ou épuisement du stock du lot d'origine)]
+```

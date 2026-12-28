@@ -1,0 +1,293 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                      MODÈLE LOGIQUE DES DONNÉES (MLD)                       #
+#                    [VERSION ENRICHIE - PERSPECTIVES 2026]                   #
+###############################################################################
+
+Ce document présente le Modèle Logique des Données (MLD) de la plateforme B2B 
+AgriPartners (AGP). Il traduit le Modèle Conceptuel des Données (MCD) en un schéma 
+relationnel de tables, avec types de données, Clés Primaires (PK) et Clés Étrangères (FK).
+
+===============================================================================
+RÈGLES DE PASSAGE DU MCD AU MLD RELATIONNEL
+===============================================================================
+1. **Entités** : Chaque entité du MCD devient une table du MLD. Les attributs 
+   deviennent des colonnes et l'identifiant devient la Clé Primaire (PK).
+2. **Associations 1:N (ou 1:1)** : La clé primaire du côté "1" migre comme Clé 
+   Étrangère (FK) du côté "N". 
+   - Exemple : Un véhicule appartient à un utilisateur (Transporteur) -> `id_utilisateur` (FK) est inséré dans la table `VEHICULE`.
+3. **Associations N:N** : L'association donne lieu à une table de jointure associative, 
+   dont la Clé Primaire est composée des Clés Primaires des entités liées (PK composite).
+   - Exemple : Une commande comporte plusieurs lots -> Table `COMPOSER` avec PK composite (`id_commande`, `id_lot`).
+4. **Onboarding Progressif & B2B Offline Registry** : Les tables intègrent des statuts 
+   obligatoires (`statut_compte`, `statut_confirmation`, `statut_candidature`) pour 
+   coordonner les flux opérationnels décrits dans le MCT.
+
+===============================================================================
+II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
+===============================================================================
+
+-------------------------------------------------------------------------------
+1. Table : UTILISATEUR
+-------------------------------------------------------------------------------
+*Représente l'ensemble des acteurs inscrits sur la plateforme (agriculteurs, grossistes, détaillants, transporteurs, magasiniers, experts).*
+*   **id_utilisateur** (UUID, PK) : Identifiant unique de l'utilisateur.
+*   **nom** (VARCHAR(100), NOT NULL) : Nom de famille.
+*   **prenom** (VARCHAR(100), NOT NULL) : Prénom.
+*   **nom_utilisateur** (VARCHAR(50), UNIQUE, NOT NULL) : Nom d'utilisateur (username unique).
+*   **email** (VARCHAR(150), UNIQUE, NOT NULL) : Adresse email.
+*   **telephone** (VARCHAR(20), UNIQUE, NOT NULL) : Numéro de téléphone (clé Mobile Money).
+*   **mot_de_passe** (VARCHAR(255), NOT NULL) : Hash sécurisé du mot de passe (BCrypt/Argon2).
+*   **type_acteur** (VARCHAR(30), NOT NULL) : Secteur d'activité principal ('Agriculteur', 'Grossiste', 'Détaillant', 'Transporteur', 'Magasinier', 'Expert').
+*   **statut_compte** (VARCHAR(20), NOT NULL) : Niveau de profil ('Incomplet', 'Complet').
+*   **localite** (VARCHAR(100), NULL) : Ville ou localité de base de l'acteur (pour la logistique).
+*   **solde_portefeuille** (DECIMAL(12,2), DEFAULT 0.00) : Solde financier résiduel.
+*   **localisation_latitude** (DECIMAL(9,6), NULL) : Coordonnée GPS latitude de l'acteur.
+*   **localisation_longitude** (DECIMAL(9,6), NULL) : Coordonnée GPS longitude de l'acteur.
+*   **date_inscription** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de création.
+
+-------------------------------------------------------------------------------
+2. Table : COOPERATIVE
+-------------------------------------------------------------------------------
+*   **id_cooperative** (UUID, PK) : Identifiant unique.
+*   **nom_cooperative** (VARCHAR(150), UNIQUE, NOT NULL) : Nom légal de la structure.
+*   **description** (TEXT, NULL) : Présentation générale.
+*   **localisation_siege** (VARCHAR(255), NOT NULL) : Adresse du siège social.
+*   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date d'enregistrement.
+
+-------------------------------------------------------------------------------
+3. Table : ADHERER (Table associative N:N entre Utilisateur et Coopérative)
+-------------------------------------------------------------------------------
+*   **id_utilisateur** (UUID, PK, FK -> UTILISATEUR.id_utilisateur)
+*   **id_cooperative** (UUID, PK, FK -> COOPERATIVE.id_cooperative)
+*   **date_adhesion** (DATE, NOT NULL) : Date d'entrée dans la coopérative.
+
+-------------------------------------------------------------------------------
+4. Table : VEHICULE
+-------------------------------------------------------------------------------
+*Représente la flotte logistique enregistrée par les transporteurs.*
+*   **id_vehicule** (UUID, PK) : Identifiant unique du véhicule.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Clé étrangère vers le transporteur propriétaire (NOT NULL).
+*   **immatriculation** (VARCHAR(30), UNIQUE, NOT NULL) : Numéro de plaque d'immatriculation.
+*   **type_vehicule** (VARCHAR(50), NOT NULL) : Catégorie ('Camion frigorifique', 'Triporteur', 'Fourgonnette', 'Pick-up', etc.).
+*   **capacite_poids** (INT, NOT NULL) : Poids utile maximum en kilogrammes (kg).
+*   **capacite_volume** (DECIMAL(6,2), NOT NULL) : Volume utile disponible en mètres cubes (m³).
+*   **localite_vehicule** (VARCHAR(100), NOT NULL) : Ville de stationnement ou base logistique.
+*   **presence_capteur_iot** (BOOLEAN, DEFAULT FALSE) : Indicateur de capteur thermique connecté.
+*   **disponible** (BOOLEAN, DEFAULT TRUE) : Statut actuel d'activité du véhicule.
+
+-------------------------------------------------------------------------------
+5. Table : LOT_PRODUIT
+-------------------------------------------------------------------------------
+*Représente les récoltes, lots de gros et produits au détail publiés sur la marketplace B2B.*
+*   **id_lot** (UUID, PK) : Identifiant unique du lot.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Référence au vendeur propriétaire (producteur, grossiste, détaillant) (NOT NULL).
+*   **variete** (VARCHAR(100), NOT NULL) : Variété de la culture ou dénomination du produit.
+*   **date_recolte** (DATE, NULL) : Date de récolte effective (facultatif pour les reconditionnements détaillants).
+*   **quantite_disponible** (DECIMAL(12,2), NOT NULL) : Stock restant disponible pour la vente.
+*   **unite_mesure** (VARCHAR(20), NOT NULL) : Unité de conditionnement (ex: 'kg', 'sac', 'pack', 'unite').
+*   **prix_unitaire** (DECIMAL(12,2), NOT NULL) : Montant unitaire de vente.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise monétaire choisie ('FCFA', 'EUR', 'USD').
+*   **type_lot** (VARCHAR(30), NOT NULL) : Nature de la publication ('Agricole', 'Gros', 'Détail').
+*   **statut_lot** (VARCHAR(20), NOT NULL) : État ('Disponible', 'Réservé', 'Vendu', 'Suspendu').
+*   **description** (TEXT, NULL) : Description libre du lot (état, qualité, conservation) rédigée par le vendeur.
+*   **vente_au_detail** (BOOLEAN, DEFAULT FALSE) : Case cochée pour autoriser l'achat direct par le Consommateur final.
+*   **qr_code_unique** (VARCHAR(255), UNIQUE, NOT NULL) : Lien textuel codé pour la traçabilité.
+*   **nombre_bids_ouverts** (INT, DEFAULT 0) : Compteur mis à jour dynamiquement des négociations actives (Visible UI).
+*   **localisation_stock_latitude** (DECIMAL(9,6), NOT NULL) : Position GPS de stockage.
+*   **localisation_stock_longitude** (DECIMAL(9,6), NOT NULL) : Position GPS de stockage.
+
+
+-------------------------------------------------------------------------------
+6. Table : CERTIFICAT
+-------------------------------------------------------------------------------
+*   **id_certificat** (UUID, PK) : Identifiant du certificat.
+*   **id_lot** (UUID, UNIQUE, FK -> LOT_PRODUIT.id_lot) : Clé étrangère unique (1:1 entre Lot et Certificat).
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Clé étrangère vers l'Inspecteur ayant certifié le lot (NOT NULL).
+*   **hash_courant** (VARCHAR(64), UNIQUE, NOT NULL) : Hash SHA-256 combinant ce certificat et le hash_parent (Anti-falsification locale).
+*   **hash_parent** (VARCHAR(64), UNIQUE, NULL) : Hash du certificat chronologiquement précédent (Initialise la chaîne).
+*   **score_qualite** (DECIMAL(4,2), NOT NULL) : Grade qualité ou score (ex: humidité, calibrage).
+*   **date_emission** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+*   **date_expiration_estimee** (DATE, NOT NULL) : Fin théorique de fraîcheur/conformité.
+
+-------------------------------------------------------------------------------
+7. Table : COMMANDE
+-------------------------------------------------------------------------------
+*   **id_commande** (UUID, PK) : Identifiant unique de la commande.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Référence à l'acheteur B2B (NOT NULL).
+*   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+*   **statut_commande** (VARCHAR(30), NOT NULL) : État ('Initiée', 'Confirmée', 'En transit', 'Livrée', 'En litige', 'Clôturée').
+*   **montant_total** (DECIMAL(12,2), NOT NULL) : Montant global de la commande.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise de facturation ('FCFA', 'EUR', 'USD').
+
+-------------------------------------------------------------------------------
+8. Table : COMPOSER (Table associative N:N entre Commande et Lot)
+-------------------------------------------------------------------------------
+*   **id_commande** (UUID, PK, FK -> COMMANDE.id_commande)
+*   **id_lot** (UUID, PK, FK -> LOT_PRODUIT.id_lot)
+*   **quantite_commandee** (DECIMAL(12,2), NOT NULL) : Quantité achetée pour ce lot.
+*   **prix_unitaire_facture** (DECIMAL(12,2), NOT NULL) : Prix négocié unitaire pour ce lot.
+
+-------------------------------------------------------------------------------
+9. Table : TRANSACTION
+-------------------------------------------------------------------------------
+*Représente le registre fiduciaire de double-signature pour les échanges offline.*
+*   **id_transaction** (UUID, PK) : Identifiant unique de la transaction financière.
+*   **id_commande** (UUID, UNIQUE, FK -> COMMANDE.id_commande) : Clé étrangère unique (1:1 entre Commande et Transaction).
+*   **mode_paiement** (VARCHAR(50), NOT NULL) : Méthode déclarée ('Mobile Money hors-plateforme', 'Virement bancaire hors-plateforme', 'Espèces à la livraison').
+*   **montant_declare** (DECIMAL(12,2), NOT NULL) : Somme négociée déclarée.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise du paiement ('FCFA', 'EUR', 'USD').
+*   **statut_confirmation** (VARCHAR(40), NOT NULL) : État de double confirmation ('En attente', 'Confirmé par le vendeur', 'Confirmé par l\'acheteur', 'Doublement confirmé', 'En litige').
+*   **date_declaration** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Saisie initiale.
+*   **date_confirmation_effective** (TIMESTAMP, NULL) : Date de validation double définitive.
+
+-------------------------------------------------------------------------------
+10. Table : TRAJET_TRANSPORT
+-------------------------------------------------------------------------------
+*Représente la mission logistique d'un trajet.*
+*   **id_trajet** (UUID, PK) : Identifiant de la mission de transport.
+*   **id_commande** (UUID, UNIQUE, FK -> COMMANDE.id_commande) : Clé étrangère unique (1:1 entre Commande et Trajet).
+*   **id_vehicule** (UUID, NULL, FK -> VEHICULE.id_vehicule) : Clé étrangère vers le véhicule retenu pour le transport (nul tant que le transporteur n'est pas choisi).
+*   **lieu_chargement** (VARCHAR(255), NOT NULL) : Adresse ou coordonnées GPS du chargement.
+*   **lieu_livraison** (VARCHAR(255), NOT NULL) : Adresse ou coordonnées GPS de livraison.
+*   **date_depart_prevue** (TIMESTAMP, NOT NULL)
+*   **date_livraison_effective** (TIMESTAMP, NULL)
+*   **tarif_transport** (DECIMAL(12,2), NULL) : Tarif final négocié pour la course.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise monétaire ('FCFA', 'EUR', 'USD').
+*   **statut_transport** (VARCHAR(30), NOT NULL) : État ('En attente d\'offre', 'Affecté', 'En transit', 'Livré', 'Annulé').
+*   **temperature_iot_moyenne** (DECIMAL(4,2), NULL) : Donnée globale agrégée du capteur.
+
+-------------------------------------------------------------------------------
+11. Table : CANDIDATURE_TRANSPORT (Table associative N:N entre Trajet et Véhicule)
+-------------------------------------------------------------------------------
+*Matérialise l'OP-09 : la soumission de disponibilité d'un véhicule pour un trajet.*
+*   **id_trajet** (UUID, PK, FK -> TRAJET_TRANSPORT.id_trajet)
+*   **id_vehicule** (UUID, PK, FK -> VEHICULE.id_vehicule)
+*   **tarif_propose** (DECIMAL(12,2), NOT NULL) : Prix formulé par le transporteur pour le trajet.
+*   **devise** (VARCHAR(5), NOT NULL) : Devise de la proposition ('FCFA', 'EUR', 'USD').
+*   **date_soumission** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+*   **statut_candidature** (VARCHAR(20), NOT NULL) : État de la proposition ('En attente', 'Acceptée', 'Refusée').
+
+-------------------------------------------------------------------------------
+12. Table : ENTREPOT
+-------------------------------------------------------------------------------
+*   **id_entrepot** (UUID, PK) : Identifiant unique de l'entrepôt.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Clé étrangère vers le Magasinier gestionnaire (NOT NULL).
+*   **nom_entrepot** (VARCHAR(150), NOT NULL) : Dénomination commerciale.
+*   **capacite_volume_total** (DECIMAL(8,2), NOT NULL) : Volume maximal en mètres cubes.
+*   **capacite_volume_disponible** (DECIMAL(8,2), NOT NULL) : Espace vide restant.
+*   **adresse** (VARCHAR(255), NOT NULL) : Localisation postale/physique.
+*   **localisation_latitude** (DECIMAL(9,6), NOT NULL)
+*   **localisation_longitude** (DECIMAL(9,6), NOT NULL)
+
+-------------------------------------------------------------------------------
+13. Table : STOCKER (Table associative N:N entre Entrepot et Lot)
+-------------------------------------------------------------------------------
+*   **id_entrepot** (UUID, PK, FK -> ENTREPOT.id_entrepot)
+*   **id_lot** (UUID, PK, FK -> LOT_PRODUIT.id_lot)
+*   **quantite_stockee_kg** (INT, NOT NULL) : Poids stocké.
+*   **date_entree** (DATE, NOT NULL) : Dépôt du lot.
+*   **date_sortie** (DATE, NULL) : Retrait du lot.
+
+-------------------------------------------------------------------------------
+14. Table : ASSURANCE
+-------------------------------------------------------------------------------
+*   **id_assurance** (UUID, PK) : Identifiant de la police d'assurance.
+*   **id_lot** (UUID, UNIQUE, FK -> LOT_PRODUIT.id_lot) : Clé étrangère unique (1:1 entre Lot et Assurance).
+*   **id_utilisateur_assureur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'assureur partenaire (NOT NULL).
+*   **type_police** (VARCHAR(100), NOT NULL) : Risques couverts ('Rupture chaîne du froid', 'Intempéries', 'Inondation parcelles').
+*   **montant_couverture** (DECIMAL(12,2), NOT NULL) : Capital maximal garanti.
+*   **statut_contrat** (VARCHAR(30), NOT NULL) : État ('Actif', 'Réclamé', 'Indemnisé', 'Expiré').
+*   **date_debut** (DATE, NOT NULL)
+*   **date_fin** (DATE, NOT NULL)
+
+-------------------------------------------------------------------------------
+15. Table : ARTICLE_BLOG
+-------------------------------------------------------------------------------
+*Articles rédigés par les experts agronomes consultables par les autres acteurs.*
+*   **id_article** (UUID, PK) : Identifiant de l'article.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Clé étrangère vers l'Expert rédacteur (NOT NULL).
+*   **titre** (VARCHAR(200), NOT NULL) : Titre de l'article technique.
+*   **contenu** (TEXT, NOT NULL) : Corps du texte de l'article.
+*   **statut_article** (VARCHAR(20), NOT NULL) : État ('Brouillon', 'Publié').
+*   **date_publication** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+-------------------------------------------------------------------------------
+16. Table : TELE_CONSULTATION
+-------------------------------------------------------------------------------
+*Mise en relation directe entre Agriculteurs et Experts Agronomes.*
+*   **id_consultation** (UUID, PK) : Identifiant de la séance.
+*   **id_utilisateur_agriculteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'agriculteur demandeur (NOT NULL).
+*   **id_utilisateur_expert** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'expert consulté (NOT NULL).
+*   **date_heure_prevue** (TIMESTAMP, NOT NULL) : Date de la consultation.
+*   **lien_visioconference** (VARCHAR(255), NULL) : URL de la salle virtuelle sécurisée.
+*   **statut_consultation** (VARCHAR(30), NOT NULL) : État ('Planifiée', 'Confirmée', 'Terminée', 'Annulée').
+*   **tarif_consultation** (DECIMAL(10,2), NOT NULL) : Honoraires négociés hors-ligne.
+
+-------------------------------------------------------------------------------
+17. Table : EVALUATION_UTILISATEUR
+-------------------------------------------------------------------------------
+*Système de notation sur 5 étoiles pour les producteurs, grossistes, détaillants, transporteurs et experts.*
+*   **id_evaluation_utilisateur** (UUID, PK) : Identifiant unique de la note.
+*   **id_auteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Utilisateur qui rédige l'évaluation (NOT NULL).
+*   **id_cible** (UUID, FK -> UTILISATEUR.id_utilisateur) : Utilisateur noté (NOT NULL).
+*   **id_commande** (UUID, FK -> COMMANDE.id_commande, NULL) : Contexte de commande B2B facultatif.
+*   **note** (INT, NOT NULL) : Note sur 5 étoiles (CHECK (note >= 1 AND note <= 5)).
+*   **commentaire** (TEXT, NULL) : Commentaire textuel explicatif.
+*   **date_evaluation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+-------------------------------------------------------------------------------
+18. Table : EVALUATION_ARTICLE
+-------------------------------------------------------------------------------
+*Système de notation sur 5 étoiles pour les articles de blog des experts.*
+*   **id_evaluation_article** (UUID, PK) : Identifiant unique de la note.
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Utilisateur qui note (NOT NULL).
+*   **id_article** (UUID, FK -> ARTICLE_BLOG.id_article) : Article noté (NOT NULL).
+*   **note** (INT, NOT NULL) : Note sur 5 étoiles (CHECK (note >= 1 AND note <= 5)).
+*   **commentaire** (TEXT, NULL) : Commentaire textuel.
+*   **date_evaluation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+-------------------------------------------------------------------------------
+19. Table : BID
+-------------------------------------------------------------------------------
+*Système de négociation d'offres de prix/quantité sur un lot produit.*
+*   **id_bid** (UUID, PK) : Identifiant unique de la proposition commerciale.
+*   **id_lot** (UUID, FK -> LOT_PRODUIT.id_lot) : Le produit convoité (NOT NULL).
+*   **id_acheteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : L'acteur qui fait l'offre (NOT NULL).
+*   **quantite_proposee** (DECIMAL(12,2), NOT NULL) : Volume demandé (CHECK (quantite_proposee > 0)).
+*   **prix_unitaire_propose** (DECIMAL(12,2), NOT NULL) : Tarif unitaire proposé (CHECK (prix_unitaire_propose > 0)).
+*   **devise** (VARCHAR(5), NOT NULL) : Devise de négociation ('FCFA', 'EUR', 'USD').
+*   **statut_bid** (VARCHAR(20), NOT NULL) : État de l'enchère ('En attente', 'Accepte', 'Refuse', 'Expire').
+*   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+-------------------------------------------------------------------------------
+20. Table : MESSAGE_TCHAT
+-------------------------------------------------------------------------------
+*Fil de discussion contextuel fermé associé à une offre de négociation spécifique.*
+*   **id_message** (UUID, PK) : Identifiant unique du message.
+*   **id_bid** (UUID, FK -> BID.id_bid) : Liaison vers la négociation cible (NOT NULL).
+*   **id_expediteur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Expéditeur du message (NOT NULL).
+*   **contenu_texte** (TEXT, NOT NULL) : Contenu brut du message de tchat.
+*   **date_envoi** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+
+-------------------------------------------------------------------------------
+21. Table : PHOTO_PRODUIT
+-------------------------------------------------------------------------------
+*Stocke les images de présentation associées aux lots de récolte/vente.*
+*   **id_photo** (UUID, PK) : Identifiant de la photo.
+*   **id_lot** (UUID, FK -> LOT_PRODUIT.id_lot ON DELETE CASCADE) : Lien vers le lot de produit concerné (NOT NULL).
+*   **chemin_url** (VARCHAR(512), NOT NULL) : Lien HTTP de l'image stockée dans le Cloud (ex: AWS S3 ou Google Cloud Storage).
+*   **date_upload** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Horodatage d'envoi.
+
+===============================================================================
+III. RATIONALITÉ ET INTÉGRITÉ LOGIQUE (CLÉS & INDEX)
+===============================================================================
+
+1. **Intégrité Référentielle** : Les contraintes `FOREIGN KEY` bloquent l'incohérence des données (par exemple, on ne peut pas lier un véhicule à un utilisateur inexistant).
+2. **Double Signature & Match Registry** : 
+   - La contrainte `UNIQUE` sur `id_commande` dans la table `TRANSACTION` garantit une unique transaction par commande.
+   - La table `CANDIDATURE_TRANSPORT` permet une saine concurrence avec plusieurs propositions de prix pour un même trajet, résolvant le problème de matching logistique B2B en temps réel.
+3. **Optimisation des Index recommandés (Database Layer)** :
+   - Index sur `UTILISATEUR(email)` et `UTILISATEUR(telephone)` pour l'authentification.
+   - Index sur `LOT_PRODUIT(statut_lot)` et `VEHICULE(disponible)` pour les requêtes dynamiques de la marketplace.
+   - Index composite sur `COMPOSER(id_commande, id_lot)` pour le traitement des paniers.

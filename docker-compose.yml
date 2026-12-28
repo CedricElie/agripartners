@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # ============================================================================
+  # 1. CACHE & PUBSUB SERVICE: REDIS 7 (Containerized)
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: agp-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - agp-network
+
+  # ============================================================================
+  # 2. BACK-END API SERVICE: NODE-ALPINE
+  # ============================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agp-backend
+    restart: always
+    environment:
+      - PORT=${PORT:-5000}
+      - NODE_ENV=${NODE_ENV:-development}
+      # Database & auth secrets loaded from local .env (see .env.example)
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL must be set in .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - redis
+    networks:
+      - agp-network
+
+  # ============================================================================
+  # 3. FRONT-END SERVICE: VITE SPA SERVED BY NGINX ALPINE
+  # ============================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: agp-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - agp-network
+
+volumes:
+  redis_data:
+    driver: local
+
+networks:
+  agp-network:
+    driver: bridge

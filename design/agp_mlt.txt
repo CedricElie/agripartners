@@ -1,0 +1,177 @@
+###############################################################################
+#                                AGRIPARTNERS                                 #
+#                     MODÈLE LOGIQUE DES TRAITEMENTS (MLT)                    #
+#                    [VERSION ENRICHIE - PERSPECTIVES 2026]                   #
+###############################################################################
+
+Ce document présente le Modèle Logique des Traitements (MLT) d'AgriPartners (AGP).
+Il traduit le Modèle Organisationnel des Traitements (MOT) en spécifications logiques 
+et architecturales prêtes au développement, décrivant la cinématique des écrans, 
+les API endpoints et l'organisation technique du logiciel.
+
+===============================================================================
+I. ARCHITECTURE TECHNIQUE & LOGIQUE DE LA PLATEFORME (CIBLE CLOUD-NATIVE KUBERNETES)
+===============================================================================
+La plateforme AgriPartners repose sur une architecture moderne de microservices/services découplés, conçue spécifiquement pour la conteneurisation (Docker) et l'orchestration sur un cluster Kubernetes (K8s) :
+
+*   **Front-End (Ultra-léger & Statique)** : Single Page Application (SPA) responsive basée sur **Vue.js (ou React) + Vite + Tailwind CSS + Leaflet (OSM)**.
+    - *Pourquoi ce choix ?* Vite compile le code source en fichiers statiques (HTML, JS, CSS) ultra-optimisés. Il n'y a aucun serveur applicatif lourd (comme Next.js en mode SSR) à exécuter pour le Front-end.
+    - *Modulabilité & Conteneurisation* : Les assets statiques compilés sont embarqués dans une image Docker ultra-légère basée sur **Nginx (Alpine Linux)** (taille < 30 Mo, consommation RAM < 15 Mo par Pod). 
+    - *Déploiement K8s* : Parfaitement adapté au déploiement en conteneurs stateless répliqués sous Kubernetes. La mise à l'échelle horizontale (Horizontal Pod Autoscaler - HPA) est instantanée et consomme un minimum de ressources cluster.
+
+*   **Back-End (Stateless & Modulaire)** : API RESTful + Gateway WebSockets en temps réel basée sur **Node.js (Express ou Fastify) + Prisma ORM**.
+    - *Conteneurisation* : Packagé dans une image Docker basée sur `node:alpine`.
+    - *Déploiement K8s* : Service stateless indépendant exposé via un Ingress Controller (ex: Nginx Ingress). Les variables de configuration de la base de données et des clés cryptographiques sont injectées de manière sécurisée via des **ConfigMaps** et **Secrets** Kubernetes.
+    - *Fiabilité* : Intégration de sondes de santé (`livenessProbe` sur `/api/health` et `readinessProbe` sur `/api/ready`) pour le redémarrage automatique et la gestion de trafic par K8s.
+
+*   **Base de Données & Cache** : Relationnelle PostgreSQL (MPD) et Cache Redis (sessions, files d'attente, compteurs). Déployés soit via des opérateurs Kubernetes managés (ex: Cloud Native PG), soit hébergés sur un service de base de données cloud managé externe (RDS / GCP Cloud SQL).
+
+*   **Traçabilité Cryptographique** : Chaînage de hash local SHA-256 exécuté de manière atomique en base de données, éliminant tout besoin d'un microservice blockchain lourd ou asynchrone.
+
+
+===============================================================================
+II. DÉFINITION DES UNITÉS LOGIQUES DE TRAITEMENT (ULT)
+===============================================================================
+Les Unités Logiques de Traitement (ULT) représentent les composants logiciels (API Controller & Handlers) qui reçoivent les requêtes du Front-End et exécutent les règles métiers.
+
+-------------------------------------------------------------------------------
+1. ULT-01 : Module de Gestion des Profils (Auth & Onboarding)
+-------------------------------------------------------------------------------
+*   **ULT-01.1 : `POST /api/auth/register`** ──> Gère l'inscription initiale (`OP-01`).
+    *   *Entrées :* `nom`, `prenom`, `nom_utilisateur`, `email`, `telephone`, `mot_de_passe`, `type_acteur`.
+    *   *Actions :* Hachage du mot de passe, envoi de l'OTP, création de l'utilisateur avec `statut_compte = 'Incomplet'`.
+*   **ULT-01.2 : `POST /api/auth/login`** ──> Gère l'authentification (`OP-02`).
+    *   *Entrées :* `email_ou_telephone`, `mot_de_passe`, `code_2fa_optionnel`.
+    *   *Sortie :* Jeton JWT d'accès sécurisé et statut de complétion du compte.
+*   **ULT-01.3 : `PUT /api/auth/profile`** ──> Finalise la complétion du profil (`OP-03`).
+    *   *Entrées :* Jeton JWT, coordonnées GPS, volume stockage (magasinier), flotte véhicules (transporteur).
+    *   *Actions :* Insertion dans les sous-tables métiers et passage à `statut_compte = 'Complet'`.
+
+-------------------------------------------------------------------------------
+2. ULT-02 : Module Producteurs & Inspecteurs (Marketplace & Traçabilité Cryptographique)
+-------------------------------------------------------------------------------
+*   **ULT-02.1 : `POST /api/lots`** ──> Publication d'un lot de récolte (`OP-04`).
+    *   *Entrées :* `variete`, `date_recolte_optionnelle`, `quantite_disponible`, `unite_mesure`, `prix_unitaire`, `devise`, `type_lot`, `description` (optionnel), `photos` (fichiers/URLs optionnels), `vente_au_detail` (Booléen optionnel, défaut false).
+    *   *Actions :* Téléchargement des photos vers l'Object Storage (ex: S3/GCS), génération du QR code unique, enregistrement en base de données du lot avec option `vente_au_detail` et de ses photos associées, et mise à l'état `'Disponible'`.
+*   **ULT-02.2 : `POST /api/certificates`** ──> Certification par Chaînage de Hash Local (`OP-06`).
+    *   *Entrées :* `id_lot`, `score_qualite`, `date_expiration_estimee`.
+    *   *Actions :*
+        1. Lecture du dernier certificat enregistré en base pour récupérer son `hash_courant`.
+        2. Calcul du nouveau `hash_courant` = SHA256(data_certificat + hash_parent).
+        3. Enregistrement en base de données et passage du lot à "Premium".
+*   **ULT-02.3 : `POST /api/lots/:id_lot/photos` / `DELETE /api/lots/:id_lot/photos/:id_photo`** ──> Gestion dynamique des photos du lot.
+    *   *Entrées :* Jeton JWT, `id_lot`, fichiers d'images (pour POST) / `id_photo` (pour DELETE).
+    *   *Actions :* Validation stricte d'ownership (`ROG-10`), stockage ou suppression physique de l'image sur le Cloud, et synchronisation de la table `PHOTO_PRODUIT` en base.
+
+
+-------------------------------------------------------------------------------
+3. ULT-03 : Module Logistique (Trajets & Capteurs IoT)
+-------------------------------------------------------------------------------
+*   **ULT-03.1 : `POST /api/trajets/:id_trajet/candidatures`** ──> Offre transporteur (`OP-09`).
+    *   *Entrées :* `id_vehicule`, `tarif_propose`, `devise`.
+    *   *Actions :* Validation de capacité maximale du véhicule versus poids du lot, insertion de la candidature.
+*   **ULT-03.2 : `PUT /api/trajets/:id_trajet/assign`** ──> Planification et routage (`OP-10`).
+    *   *Entrées :* `id_vehicule`, `id_candidature_choisie`.
+    *   *Actions :* Verrouillage du trajet à `'Affecte'`, appel API OpenStreetMap pour itinéraire optimal, envoi du code PIN.
+*   **ULT-03.3 : `POST /api/iot/telemetry`** ──> Flux de capteurs thermiques et alertes (`OP-11`).
+    *   *Entrées :* `id_trajet`, `coordonnees_gps`, `temperature_actuelle`.
+    *   *Actions :* Si température > seuil, émission immédiate d'un webhook d'alerte à l'acheteur et l'assureur.
+
+-------------------------------------------------------------------------------
+4. ULT-04 : Module de Négociation & Bids (Le cœur transactionnel dynamique)
+-------------------------------------------------------------------------------
+*   **ULT-04.1 : `POST /api/lots/:id_lot/bids`** ──> Soumission d'une contre-offre (`OP-18`).
+    *   *Entrées :* `quantite_proposee`, `prix_unitaire_propose`, `devise`.
+    *   *Actions :*
+        1. Contrôle `quantite_proposee <= LOT_PRODUIT.quantite_disponible`.
+        2. Insertion du `BID` à l'état `'En attente'`.
+        3. Incrémentation atomique du compteur de cache `LOT_PRODUIT.nombre_bids_ouverts` (+1).
+*   **ULT-04.2 : `POST /api/bids/:id_bid/messages`** ──> Messagerie par Bid contextuelle fermée (`OP-19`).
+    *   *Entrées :* `contenu_texte`.
+    *   *Actions :* Validation stricte que l'utilisateur JWT est l'émetteur du bid ou le vendeur du lot (`ROG-09`), envoi temps réel via WebSocket Gateway.
+*   **ULT-04.3 : `PUT /api/bids/:id_bid/decision`** ──> Clôture ou refus de négociation (`OP-20`).
+    *   *Entrées :* `action` ('Accepter' ou 'Refuser').
+    *   *Actions (Mutex Transactionnelle `SELECT FOR UPDATE`) :*
+        - *Si 'Accepter' :* Statut Bid -> `'Accepte'`, instanciation de `COMMANDE`/`COMPOSER` à ces tarifs négociés, déduction du stock du lot. Expiration automatique de tous les autres bids en attente incompatibles avec le nouveau stock résiduel (`ROG-08`).
+        - *Si 'Refuser' :* Statut Bid -> `'Refuse'`.
+        - *Dans tous les cas :* Décrémentation correspondante de `LOT_PRODUIT.nombre_bids_ouverts`.
+
+-------------------------------------------------------------------------------
+5. ULT-05 : Module d'Évaluation & Notations 5 Étoiles
+-------------------------------------------------------------------------------
+*   **ULT-05.1 : `POST /api/evaluations/utilisateur`** ──> Notation d'acteur (`OP-17`).
+    *   *Entrées :* `id_cible`, `note` (1..5), `commentaire`, `id_commande_optionnel`.
+    *   *Actions :* Validation antispam `ROG-06` (vérifie que l'auteur et la cible partagent une transaction confirmée), insertion de la note, recalcul de la moyenne globale.
+*   **ULT-05.2 : `POST /api/evaluations/article`** ──> Notation d'article technique (`OP-17`).
+    *   *Entrées :* `id_article`, `note` (1..5), `commentaire`.
+
+===============================================================================
+III. CINÉMATIQUE LOGIQUE DES ÉCRANS (WORKFLOW UTILISATEUR UX)
+===============================================================================
+La cinématique logique structure les transitions d'écrans selon les interactions :
+
+1.  **Parcours d'Onboarding** :
+    *   Écran `Accueil / Authentification` ──(Inscription)──> Écran `Formulaire d'Inscription`.
+    *   Écran `Formulaire d'Inscription` ──(OTP Reçu)──> Écran `Vérification OTP`.
+    *   Écran `Vérification OTP` ──(Validé & Statut Incomplet)──> Écran `Complétion Profil (Métier & Localité GPS)`.
+    *   Écran `Complétion Profil` ──(Données validées)──> Écran `Tableau de bord (Dashboard)`.
+
+2.  **Parcours de Vente & Négociation (Bids)** :
+    *   Acheteur : Écran `Marketplace` ──(Clic Lot)──> Écran `Fiche Détail Produit` (Affiche le compteur de Bids ouverts).
+    *   Acheteur : Écran `Fiche Détail Produit` ──(Clic Faire une Offre)──> Écran `Formulaire de Contre-offre`.
+    *   Acheteur : Écran `Formulaire de Contre-offre` ──(Soumettre)──> Écran `Tchat Contextuel Fermé du Bid` (Fil de négociation privé).
+    *   Vendeur : Écran `Mes Offres Reçues` ──(Clic Bid)──> Écran `Négociation & Tchat` (Options "Accepter" / "Refuser" visibles uniquement sur son profil).
+    *   Vendeur : Écran `Négociation & Tchat` ──(Clic Accepter)──> Redirection automatique vers Écran `Suivi Commande` (Commande initiée automatiquement).
+
+===============================================================================
+IV. SCHÉMA DE LA CINÉMATIQUE LOGIQUE (Mermaid Navigation Flow)
+===============================================================================
+
+Le diagramme ci-dessous illustre la navigation logique de l'application mobile et Web d'AgriPartners :
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ecran_Authentification : Lancement de l'App
+
+    Ecran_Authentification --> Ecran_Inscription : "Clic S'inscrire"
+    Ecran_Inscription --> Ecran_OTP : "Soumission données"
+    Ecran_OTP --> Ecran_Completion_Profil : "OTP validé (Statut Incomplet)"
+    Ecran_Completion_Profil --> Ecran_Dashboard : "Profil complété (Statut Complet)"
+    
+    Ecran_Authentification --> Ecran_Dashboard : "Connexion directe (Profil déjà Complet)"
+
+    state Ecran_Dashboard {
+        [*] --> Onglet_Marketplace
+        Onglet_Marketplace --> Onglet_Fiche_Produit : "Sélection lot (Affichage Compteur Bids)"
+        Onglet_Fiche_Produit --> Onglet_Formulaire_Bid : "Clic Faire une Offre (Négociation)"
+        
+        Onglet_Formulaire_Bid --> Onglet_Tchat_Contextuel_Bid : "Soumission du Bid (Statut En attente)"
+        Onglet_Tchat_Contextuel_Bid --> Onglet_Suivi_Commande : "Vendeur clique sur Accepter (Commande Générée)"
+        Onglet_Tchat_Contextuel_Bid --> Onglet_Marketplace : "Vendeur clique sur Refuser (Bid Clos)"
+
+        [*] --> Onglet_Logistique
+        Onglet_Logistique --> Onglet_Suivi_Logistique_IoT : "Clic détail livraison"
+        
+        [*] --> Onglet_Blog_Experts
+        Onglet_Blog_Experts --> Onglet_Article_Blog : "Lecture article"
+        Onglet_Article_Blog --> Onglet_Formulaire_Notation_Blog : "Clic Évaluer (Notation 5 étoiles)"
+        
+        [*] --> Onglet_Profil_Utilisateur
+        Onglet_Profil_Utilisateur --> Onglet_Formulaire_Notation_Acteur : "Clic Évaluer (Anti-spam ROG-06)"
+    }
+
+    Onglet_Suivi_Commande --> [*] : Déconnexion
+```
+
+===============================================================================
+V. INTÉGRITÉ LOGIQUE ET GESTION DES ERREURS APPLICATIVES
+===============================================================================
+Pour assurer la stabilité et l'intégrité logique du système, le MLT impose :
+1.  **Verrouillage Optimiste et Pessimiste (DB Lock)** : L'acceptation d'un bid (`OP-20`) ou la réservation d'un lot (`OP-07`) effectue un blocage d'écriture en base de données pour empêcher qu'un même lot soit vendu deux fois simultanément.
+2.  **Gestion des Déconnexions Réseau** : En cas de coupure réseau sur le mobile de l'acheteur/vendeur pendant une négociation en direct :
+    - Le client WebSocket tente une reconnexion automatique.
+    - Les messages envoyés hors-ligne sont mis en mémoire locale (IndexedDB) puis synchronisés automatiquement dès le retour du réseau.
+3.  **Sanitisation des Saisies** : Toutes les entrées d'évaluations (5 étoiles) ou d'offres sont bridées côté serveur par des validateurs stricts (`Zod schema` ou `Joi` validation) pour bloquer les valeurs aberrantes (ex: note de 6 étoiles, prix négatif, ou quantité supérieure au stock existant).
+4.  **Contrôle de Propriété Systématique (Ownership Validation / ROG-10)** : Pour toute requête de modification (PUT) ou de suppression (DELETE) ciblant une annonce ou publication (Lot, Véhicule, Entrepôt, Article, Candidature), un middleware de sécurité extrait l'identifiant utilisateur du jeton JWT de session et le compare à la clé étrangère de propriété (`id_utilisateur` du créateur originel) de la ressource récupérée en base. Si les deux identifiants diffèrent, la requête est immédiatement avortée avec un statut HTTP 403 Forbidden, protégeant les données contre les écritures non autorisées.
+5.  **Contrôle de Vente Directe Consommateur (B2C Direct Buy / ROG-11)** : L'API de recherche et d'achat valide strictement que tout accès ou bid émis par un acteur Consommateur final [CNS] cible uniquement des lots de type `'Détail'` ou des lots `'Agricole'` pour lesquels la case `vente_au_detail` est à `true`. Tout manquement lève une exception de sécurité avec renvoi du code HTTP 403 Forbidden.
+

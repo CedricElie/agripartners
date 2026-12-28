@@ -1,0 +1,152 @@
+															############################################
+															#							   #
+															#              AGRIPARTNERS			  #
+															#							  # 
+															############################################
+
+By : Elie Cedric KOUEKAM
+Date : 01 Jan 2013
+
+Memo
+================
+The aim of agripartners is to connect all agricultural stakeholders together to ease the exchange of informations and opportunities.
+Thus AgriPartners is a B2B( Business-to-Business) tool for the agricultural sector.
+
+Objective
+==========
+The focus is on the service we are going to provide to the stakeholders rather the the 'how' i.e technology. Being able to collect data and redistribute this in the form of valuable information 
+to stakeholders is the key to success.
+
+Setup
+=====
+
+The agricultural stakeholders can be viewed in a value chain
+
+
+Farmers > Transporters > Warehousers > Transporters > gross sellers > retailers > final consumer                               
+
+The value of AgriPartners arises in our ability to identify problems we can solve for each of these members of the value chain, these problems shall be translated into a service to
+be offered to them.
+
+It is important to note that, as a real chain, members in the chain interact principally with the adjacent members. So the principal service to be provided to
+each of these is an interaction with his direct neighbors
+
+1. The Farmer
+-------------
+Description : He/She who is involved in the process of planting and harvesting cash crops directly from the ground.
+
+Main difficulties
+==================
+		- Farmers usually have difficulty in identifying the type of crops to plant per season, soil, period of the year and skills
+		- Acessibility to a real market, generally local(rural) farmers have access to directly connected markets. These market usually dont follow the law of demand and supply
+		- Most young farmers are unskilled and uneducated on the culture they wish to develop and on how to overcome most difficulties in the process of the culture
+		- Difficulty in mobility, most rural farmers face difficulties in moving and transporting their local good and products to markets
+		- Enthusiast usually find it difficult to find a peice of land and minimum inputs for their farms
+		- Information about market price of products (buy/sell rates)
+
+Services:
+        - Provide information on best practices in planting
+        - Provide informations on improving yields
+        - Provide to those who don't have a plot direct access to land renters.
+        - Connect him with warehouser and transporters for the transport of his goods
+        - Connect him to who ever needs his products ( retailers, final consumers)
+       
+
+       
+2,4. The Transporter
+------------------
+Description: He/She who has a vehicle aimed at transporting agricultural goods from one place to another
+
+Difficulties :
+		- Most transporters stay idle because they don't have contracts in places around them
+		- Inadequate lorry for goods to be transported
+
+Services:
+        - Connect him to who ever needs his goods to be transported
+
+3. The Warehouser
+------------------
+
+Description: He/She who has a warehousing that could be used for storing, packaging or conditioning of agricultural products.
+
+Difficulties :
+		- Displaying his warehouse location and its storage capacity
+		- Contact to transporters to move goods into and out of the warehouse
+		- Information about transport fees and volume of transport vehicules
+		- Accssibility to market prices and market trends for decision taking process
+
+Services:
+        - Connect him directly to the transporters and farmers
+        - Provide him information on who ever needs his services.
+
+5. Gross Sellers
+-------------------
+
+
+Description: He/She who sells agricultural products in bunch or large quantities and possesses a store or minimal warehouse.
+
+Difficulties:
+		- Information on market prices in quantity and quality of goods similar to what they sell
+		- Direction connection to local farmers is not always easy for the acquisition of fresh goods
+		- Availability of transporters to move their products from the suppliers and to the demanding
+		- Accssibility to market prices and market trends for decision taking process
+		- 
+
+Services:
+       - Connect him directly to warehouser, transporters and retailers, for the acquisition, transport and sale of this commodities.
+	   - Provide him information on who ever needs his services.
+	   - Serve with data and information on market trends (most requested items, most published items)
+      
+6. Retailers
+-------------
+
+Description: He/She who processes a store and sells directly some agricultural goods in a public market to the public.
+
+Difficulties:
+		- Is limited to his local area market
+		- Is not aware of market prices per quality and quantity
+		- Provision is almost hectic, usually get most of his products to a unique or set of providers
+		- Waits for buyers to come at him
+		
+Services:
+        - Connect him directly to the gross sellers for the acquisition of goods and to consumers for the sale
+		- Permit him to showcase his products over a larger market
+		- Have information about best deals from various providers around him
+		- Provide him information on available transporters to transport his goods from and to the shop
+       
+7. Consumers
+------------
+
+
+Description: He/She who buys an agricultural good for his personal consumption from the market.
+
+Difficulties:
+		- Information on goods available on the local and near far market
+		- Information on market prices
+		- Information on market trends
+		
+Services:
+        - Provide him information on best opportunities on agricultural products on the market
+        - Connect him directly to his favorite resellers.
+        - Provide him information on market trends
+       
+       
+       
+Now apart from these members of the value chain, there exist some extra-ordinary members that helps these other members in carrying their main activities (Enablers). These includes:
+
+- Agricultural engineers
+        Theses guys are useful in counsellings and following up farmers and who so ever needs support in his agricultural processes.
+        AgriPartners aims to be a tutor and place where quality information is available and support is available for the stakeholders
+       
+- Agricultural Shops
+        These are shop owners who can provide goods and services useful for the members of the agricultural chain. example: To plant his crops a farmer needs
+        seeds, buckets, fertilizers, pesticides...etc. TO acquire this he needs a shop where to buy.
+       
+        >>>  SEE THE BUSINESS SIDE OF IT :-)    <<<
+       
+- Enthusiast
+        These are people willing to lunch themselves in any agricultural activity. So we need to provide him with the best information so as to ease his decision making
+       
+- Land and property sellers
+
+        They rent or sell land estates for farmers.
