@@ -28,8 +28,14 @@ A. RÈGLES TRANSVERSALES & COMPTES (Acteurs Globaux)
 --------------------------------------------------
 * [RG-01] Un UTILISATEUR est identifié de manière unique. Il possède un rôle 
           principal mais peut activer des profils d'acteurs spécifiques.
-* [RG-02] Un UTILISATEUR peut appartenir à au plus une COOPÉRATIVE (il peut être indépendant). 
-          Une COOPÉRATIVE regroupe de 0 à N UTILISATEURS.
+* [RG-02] Un UTILISATEUR peut adhérer à 0 à N COOPÉRATIVES (adhésion soumise à
+          consentement mutuel : invitation acceptée par l'utilisateur ou demande validée
+          par l'administration coopérative). Une COOPÉRATIVE regroupe exclusivement des
+          UTILISATEURS existants de la plateforme (au moins 1 Administrateur actif).
+* [RG-02bis] Toute publication de lot (`LOT_PRODUIT` rattaché à une coopérative),
+             déclaration d'apport (`APPORT_MEMBRE`) ou activité (`ACTIVITE_COOPERATIVE`)
+             soumise par un membre standard est soumise à validation préalable
+             (Approuvé / Rejeté) par l'administration de la coopérative (`Admin` ou `Gestionnaire`).
 
 B. L'AGRICULTEUR & LA COOPÉRATIVE (Les Producteurs)
 ---------------------------------------------------
@@ -170,6 +176,7 @@ II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 * id_cooperative (Identifiant) : Identifiant unique.
 * nom_cooperative : Nom légal de la coopérative.
 * description : Présentation de la coopérative.
+* filiere_principale : Filière agricole principale (ex: Cacao, Manioc, Plantain).
 * localisation : Adresse ou coordonnées du siège.
 * date_creation : Date d'enregistrement sur la plateforme.
 
@@ -198,7 +205,8 @@ II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 * devise : Devise monétaire associée au prix ('FCFA', 'EUR', 'USD').
 * description : Description détaillée du lot par le producteur/vendeur (état, qualité, conditionnement).
 * vente_au_detail : Indicateur autorisant la vente et l'achat direct par les consommateurs finaux (Booléen, par défaut Faux).
-* statut_lot : En récolte, En vente, Stocké, Vendu, Périmé.
+* statut_lot : En attente, Disponible, Réservé, Vendu, Suspendu.
+* statut_validation_coop : État d'approbation si lot coopératif ('En attente', 'Approuvé', 'Rejeté', NULL si lot individuel).
 * qr_code_traçabilite : Code unique généré pour le scan consommateur.
 
 
@@ -390,15 +398,36 @@ II. LE DICTIONNAIRE DES DONNÉES (Résumé des Entités)
 * contenu : Corps textuel de la publication.
 * date_publication : Date et heure de mise en ligne.
 
+-------------------------------------------------------------------------------
+26. Entité : APPORT_MEMBRE (Traçabilité des Volumes Collectifs - Zéro Paiement)
+-------------------------------------------------------------------------------
+* id_apport (Identifiant) : Identifiant unique de l'apport de volume d'un membre.
+* quantite_apportee : Quantité apportée par le membre dans un lot coopératif.
+* unite_mesure : Unité de mesure (kg, tonne, sac...).
+* statut_validation : État de validation par l'administration coopérative ('En attente', 'Validé', 'Rejeté').
+* notes : Précisions qualité/récolte.
+* date_apport : Date de déclaration de l'apport.
+
+-------------------------------------------------------------------------------
+27. Entité : ACTIVITE_COOPERATIVE (Activités & Coordination Interne)
+-------------------------------------------------------------------------------
+* id_activite (Identifiant) : Identifiant unique de l'activité coopérative.
+* type_activite : 'Annonce', 'Transport_Groupe', 'Besoin_Intrants', 'Reunion'.
+* titre : Titre de l'activité.
+* description : Détails organisationnels.
+* date_prevue : Date/heure planifiée (optionnelle).
+* statut_validation : État de validation par l'administration ('En attente', 'Approuvé', 'Rejeté').
+* motif_rejet : Justification en cas de rejet.
+
 
 ==============================================================================
 III. LES ASSOCIATIONS ET LEURS CARDINALITÉS
 ==============================================================================
 
 
-*   **Appartenir** : COOPÉRATIVE (0,N) <--> (0,1) UTILISATEUR
-    - *Règle :* Une coopérative possède de 0 à N utilisateurs. Un utilisateur 
-      peut appartenir à 0 ou 1 coopérative.
+*   **Appartenir** : COOPÉRATIVE (1,N) <--> (0,N) UTILISATEUR
+    - *Règle :* Une coopérative regroupe exclusivement de 1 à N utilisateurs existants (dont au moins 1 Admin actif). Un utilisateur peut adhérer à 0 ou N coopératives.
+    - *Attributs d'association :* role_coop ('Admin', 'Gestionnaire', 'Membre'), statut_adhesion ('Invité', 'Demande', 'Actif', 'Suspendu', 'Refusé'), date_adhesion, date_validation.
 
 *   **Posséder_Terrain** : UTILISATEUR (0,N) <--> (1,1) TERRAIN
     - *Règle :* Un utilisateur (vendeur foncier) possède de 0 à N terrains. 
@@ -589,4 +618,9 @@ erDiagram
     COMMUNAUTE ||--o{ PUBLICATION_COMMUNAUTE : "contenir_publications (0..N)"
     UTILISATEUR ||--o{ PUBLICATION_COMMUNAUTE : "publier (auteur) (0..N)"
     PUBLICATION_COMMUNAUTE |o--o{ PUBLICATION_COMMUNAUTE : "repondre (0..N)"
+    COOPERATIVE ||--o{ APPORT_MEMBRE : "collecter_apports (0..N)"
+    LOT_PRODUIT ||--o{ APPORT_MEMBRE : "agreger_apports (0..N)"
+    UTILISATEUR ||--o{ APPORT_MEMBRE : "declarer_apport (0..N)"
+    COOPERATIVE ||--o{ ACTIVITE_COOPERATIVE : "organiser_activites (0..N)"
+    UTILISATEUR ||--o{ ACTIVITE_COOPERATIVE : "proposer_activite (0..N)"
 ```

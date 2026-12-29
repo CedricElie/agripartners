@@ -124,6 +124,15 @@ Les Unités Logiques de Traitement (ULT) représentent les composants logiciels 
     *   *Entrées :* Détails communauté ou publication (`type_publication`, `titre`, `contenu`, `id_publication_parent` optionnel).
     *   *Actions :* Contrôle l'adhésion (`Sur_Invitation`), publie dans `PUBLICATION_COMMUNAUTE` et notifie les membres.
 
+-------------------------------------------------------------------------------
+7. ULT-07 : Module Gouvernance Coopérative (`ROG-15`, `ROG-16`)
+-------------------------------------------------------------------------------
+*   **ULT-07.1 : `GET/POST /api/cooperatives`, `GET /api/cooperatives/me`, `GET /api/cooperatives/users-search`** ──> Création de coopérative à partir d'utilisateurs existants de la plateforme (`ROG-15`).
+*   **ULT-07.2 : `POST /api/cooperatives/:id/invite`, `POST /api/cooperatives/:id/request-join`, `PUT /api/cooperatives/:id/membership/respond`, `PUT /api/cooperatives/:id/members/:userId`** ──> Consentement d'adhésion, validation des demandes, gestion des rôles (`Admin`/`Gestionnaire`/`Membre`) et suspension.
+*   **ULT-07.3 : `GET/POST /api/cooperatives/:id/lots`, `PUT /api/cooperatives/:id/lots/:lotId/validate`** ──> Soumission de lots coopératifs par les membres et approbation/rejet par l'administration (`ROG-16`).
+*   **ULT-07.4 : `GET/POST /api/cooperatives/:id/lots/:lotId/apports`, `PUT /api/cooperatives/:id/apports/:apportId/validate`** ──> Déclaration et validation des apports quantitatifs des membres dans un lot groupé (zéro paiement).
+*   **ULT-07.5 : `GET/POST /api/cooperatives/:id/activities`, `PUT /api/cooperatives/:id/activities/:activityId/validate`** ──> Propositions d'activités coopératives (Annonces, Transport groupé, Besoin intrants, Réunions) et validation administrative.
+
 ===============================================================================
 III. CINÉMATIQUE LOGIQUE DES ÉCRANS (WORKFLOW UTILISATEUR UX)
 ===============================================================================

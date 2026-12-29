@@ -64,6 +64,8 @@ La matrice ci-dessous définit les droits d'accès pour chaque table logique (d�
 | **COMMUNAUTE** | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U (créées) | C, R, U, D |
 | **MEMBRE_COMMUNAUTE** | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, D (propres) | C, R, U, D |
 | **PUBLICATION_COMMUNAUTE** | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D (propres) | C, R, U, D |
+| **APPORT_MEMBRE** | C, R (membres), U (Admin Coop) | R (validés) | R (validés) | R (liés) | R (liés) | R | - | C, R, U, D |
+| **ACTIVITE_COOPERATIVE** | C, R (membres), U/D (Admin Coop) | - | - | R (Transport_Groupe) | - | - | R | C, R, U, D |
 
 
 ===============================================================================
@@ -154,6 +156,18 @@ ROG-14 : Modération & Isolation des Communautés (Community Access Control)
 -------------------------------------------------------------------------------
 -   **Règle :** Les communautés de type `'Sur_Invitation'` restreignent la lecture et la publication dans `PUBLICATION_COMMUNAUTE` aux seuls membres enregistrés dans `MEMBRE_COMMUNAUTE`.
 -   **Application :** L'édition/suppression d'une publication respecte `ROG-10` (auteur originel uniquement), à l'exception des droits de modération (masquage/suppression de contenus abusifs) accordés aux rôles `'Admin'`/`'Moderateur'` de la communauté et à l'Administrateur plateforme `[ADM]`.
+
+-------------------------------------------------------------------------------
+ROG-15 : Gouvernance & Consentement Coopératif (Existing-Users-Only & Consent)
+-------------------------------------------------------------------------------
+-   **Règle :** Toute coopérative est constituée exclusivement d'utilisateurs existants enregistrés dans `UTILISATEUR` (via `ADHERER`). Aucun utilisateur ne peut être forcé dans une coopérative sans son consentement.
+-   **Application :** L'ajout d'un utilisateur existant par un administrateur crée une adhésion à l'état `'Invité'` (notification actionnable dans la cloche) que l'utilisateur doit accepter pour passer à `'Actif'`. Inversement, une demande spontanée (`'Demande'`) doit être approuvée par un `'Admin'` ou `'Gestionnaire'`. Au moins un `'Admin'` actif doit toujours subsister par coopérative.
+
+-------------------------------------------------------------------------------
+ROG-16 : Validation Éditoriale Coopérative (Maker–Checker Approval Gate)
+-------------------------------------------------------------------------------
+-   **Règle :** Toute publication de lot (`LOT_PRODUIT` avec `id_cooperative IS NOT NULL`), déclaration d'apport (`APPORT_MEMBRE`) ou activité (`ACTIVITE_COOPERATIVE`) initiée par un membre standard reste à l'état `'En attente'` et invisible sur le marché public jusqu'à validation explicite par un `'Admin'` ou `'Gestionnaire'` actif de la coopérative.
+-   **Application :** Les endpoints publics (`/api/lots`) filtrent strictement `(id_cooperative IS NULL OR statut_validation_coop = 'Approuvé')`. L'identité du validateur (`valide_par`) et l'horodatage (`date_validation`) sont enregistrés à titre de piste d'audit.
 
 ===============================================================================
 IV. CYCLE DE VIE ORGANISATIONNEL DES DONNÉES CLÉS

@@ -53,8 +53,10 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 2. Table : COOPERATIVE
 -------------------------------------------------------------------------------
 *   **id_cooperative** (UUID, PK) : Identifiant unique.
+*   **id_createur** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur) : Utilisateur fondateur de la coopérative.
 *   **nom_cooperative** (VARCHAR(150), UNIQUE, NOT NULL) : Nom légal de la structure.
 *   **description** (TEXT, NULL) : Présentation générale.
+*   **filiere_principale** (VARCHAR(100), NULL) : Filière agricole principale.
 *   **localisation_siege** (VARCHAR(255), NOT NULL) : Adresse du siège social.
 *   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date d'enregistrement.
 
@@ -63,7 +65,11 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 -------------------------------------------------------------------------------
 *   **id_utilisateur** (UUID, PK, FK -> UTILISATEUR.id_utilisateur)
 *   **id_cooperative** (UUID, PK, FK -> COOPERATIVE.id_cooperative)
-*   **date_adhesion** (DATE, NOT NULL) : Date d'entrée dans la coopérative.
+*   **role_coop** (VARCHAR(20), NOT NULL, DEFAULT 'Membre') : Rôle ('Admin', 'Gestionnaire', 'Membre').
+*   **statut_adhesion** (VARCHAR(20), NOT NULL, DEFAULT 'Invité') : État ('Invité', 'Demande', 'Actif', 'Suspendu', 'Refusé').
+*   **invite_par** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur) : Utilisateur ayant émis l'invitation.
+*   **date_adhesion** (DATE, NOT NULL) : Date de demande ou d'entrée.
+*   **date_validation** (TIMESTAMP, NULL) : Date d'acceptation mutuelle.
 
 -------------------------------------------------------------------------------
 4. Table : VEHICULE
@@ -84,7 +90,12 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 -------------------------------------------------------------------------------
 *Représente les récoltes, lots de gros et produits au détail publiés sur la marketplace B2B.*
 *   **id_lot** (UUID, PK) : Identifiant unique du lot.
-*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Référence au vendeur propriétaire (producteur, grossiste, détaillant) (NOT NULL).
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur) : Référence au vendeur/membre auteur (NOT NULL).
+*   **id_cooperative** (UUID, NULL, FK -> COOPERATIVE.id_cooperative) : Coopérative associée si lot collectif.
+*   **statut_validation_coop** (VARCHAR(20), NULL) : État d'approbation coopérative ('En attente', 'Approuvé', 'Rejeté').
+*   **valide_par** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur) : Administrateur/Gestionnaire validateur.
+*   **date_validation_coop** (TIMESTAMP, NULL) : Horodatage de validation.
+*   **motif_rejet_coop** (VARCHAR(300), NULL) : Motif en cas de rejet par l'administration coopérative.
 *   **variete** (VARCHAR(100), NOT NULL) : Variété de la culture ou dénomination du produit.
 *   **date_recolte** (DATE, NULL) : Date de récolte effective (facultatif pour les reconditionnements détaillants).
 *   **quantite_disponible** (DECIMAL(12,2), NOT NULL) : Stock restant disponible pour la vente.
@@ -327,6 +338,37 @@ II. SCHÉMA DÉTAILLÉ DES TABLES DU MLD
 *   **titre** (VARCHAR(200), NULL) : Titre du post (optionnel pour une réponse).
 *   **contenu** (TEXT, NOT NULL) : Contenu textuel.
 *   **date_publication** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP) : Date de publication.
+
+-------------------------------------------------------------------------------
+26. Table : APPORT_MEMBRE (Suivi Quantitatif des Apports dans un Lot Coopératif)
+-------------------------------------------------------------------------------
+*   **id_apport** (UUID, PK) : Identifiant unique de l'apport.
+*   **id_lot** (UUID, FK -> LOT_PRODUIT.id_lot ON DELETE CASCADE) : Lot collectif concerné (NOT NULL).
+*   **id_cooperative** (UUID, FK -> COOPERATIVE.id_cooperative ON DELETE CASCADE) : Coopérative (NOT NULL).
+*   **id_utilisateur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Membre producteur apporteur (NOT NULL).
+*   **quantite_apportee** (DECIMAL(12,2), NOT NULL) : Volume déclaré (CHECK > 0).
+*   **unite_mesure** (VARCHAR(20), NOT NULL) : Unité de mesure.
+*   **statut_validation** (VARCHAR(20), NOT NULL, DEFAULT 'En attente') : ('En attente', 'Validé', 'Rejeté').
+*   **valide_par** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur) : Validateur coopératif.
+*   **notes** (VARCHAR(300), NULL) : Précisions qualité/livraison.
+*   **date_apport** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+*   **date_validation** (TIMESTAMP, NULL)
+
+-------------------------------------------------------------------------------
+27. Table : ACTIVITE_COOPERATIVE (Activités & Coordination Soumises à Validation)
+-------------------------------------------------------------------------------
+*   **id_activite** (UUID, PK) : Identifiant unique de l'activité.
+*   **id_cooperative** (UUID, FK -> COOPERATIVE.id_cooperative ON DELETE CASCADE) : Coopérative (NOT NULL).
+*   **id_auteur** (UUID, FK -> UTILISATEUR.id_utilisateur ON DELETE CASCADE) : Membre auteur (NOT NULL).
+*   **type_activite** (VARCHAR(30), NOT NULL) : ('Annonce', 'Transport_Groupe', 'Besoin_Intrants', 'Reunion').
+*   **titre** (VARCHAR(200), NOT NULL) : Titre de l'activité.
+*   **description** (TEXT, NOT NULL) : Contenu détaillé.
+*   **date_prevue** (TIMESTAMP, NULL) : Date planifiée.
+*   **statut_validation** (VARCHAR(20), NOT NULL, DEFAULT 'En attente') : ('En attente', 'Approuvé', 'Rejeté').
+*   **valide_par** (UUID, NULL, FK -> UTILISATEUR.id_utilisateur) : Validateur coopératif.
+*   **motif_rejet** (VARCHAR(300), NULL) : Motif éventuel de rejet.
+*   **date_creation** (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+*   **date_validation** (TIMESTAMP, NULL)
 
 ===============================================================================
 III. RATIONALITÉ ET INTÉGRITÉ LOGIQUE (CLÉS & INDEX)

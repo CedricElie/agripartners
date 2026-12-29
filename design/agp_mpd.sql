@@ -6,11 +6,11 @@
 -- Ce script SQL génère l'intégralité du schéma physique de la base de données.
 -- Il intègre :
 --  - Les extensions requises (UUID et Fonctions Cryptographiques).
---  - Les 25 tables avec leurs clés (PK/FK) et contraintes d'intégrité (CHECK).
+--  - Les 27 tables avec leurs clés (PK/FK) et contraintes d'intégrité (CHECK).
 --  - Neutralité financière (ROG-04) : aucun portefeuille, aucune table de paiement
 --    (transaction) ni d'assurance — plateforme pure d'information et de matching.
---  - Module Réseau Professionnel B2B (AgriNetwork) : connexions partenaires,
---    abonnements, annuaire opt-in, messagerie directe et communautés/forums.
+--  - Module Réseau Professionnel B2B (AgriNetwork) & Gouvernance Coopérative
+--    (ROG-15/16 : adhésions par consentement, validation des lots & activités, apports).
 --  - L'implémentation du Chaînage de Hash Local (PostgreSQL triggers).
 --  - L'optimisation des index pour les requêtes à forte fréquence.
 -- =============================================================================
@@ -20,6 +20,8 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- Nettoyage préalable des tables existantes pour réinstallation propre
+DROP TABLE IF EXISTS activite_cooperative CASCADE;
+DROP TABLE IF EXISTS apport_membre CASCADE;
 DROP TABLE IF EXISTS publication_communaute CASCADE;
 DROP TABLE IF EXISTS membre_communaute CASCADE;
 DROP TABLE IF EXISTS communaute CASCADE;
@@ -77,8 +79,10 @@ CREATE TABLE utilisateur (
 -- =============================================================================
 CREATE TABLE cooperative (
     id_cooperative UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_createur UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE SET NULL,
     nom_cooperative VARCHAR(150) UNIQUE NOT NULL,
     description TEXT NULL,
+    filiere_principale VARCHAR(100) NULL,
     localisation_siege VARCHAR(255) NOT NULL,
     date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -89,8 +93,14 @@ CREATE TABLE cooperative (
 CREATE TABLE adherer (
     id_utilisateur UUID REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
     id_cooperative UUID REFERENCES cooperative(id_cooperative) ON DELETE CASCADE,
+    role_coop VARCHAR(20) NOT NULL DEFAULT 'Membre',
+    statut_adhesion VARCHAR(20) NOT NULL DEFAULT 'Invité',
+    invite_par UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE SET NULL,
     date_adhesion DATE NOT NULL DEFAULT CURRENT_DATE,
-    PRIMARY KEY (id_utilisateur, id_cooperative)
+    date_validation TIMESTAMP NULL,
+    PRIMARY KEY (id_utilisateur, id_cooperative),
+    CONSTRAINT chk_role_coop CHECK (role_coop IN ('Admin', 'Gestionnaire', 'Membre')),
+    CONSTRAINT chk_statut_adhesion CHECK (statut_adhesion IN ('Invité', 'Demande', 'Actif', 'Suspendu', 'Refusé'))
 );
 
 -- =============================================================================
@@ -116,6 +126,7 @@ CREATE TABLE vehicule (
 CREATE TABLE lot_produit (
     id_lot UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    id_cooperative UUID NULL REFERENCES cooperative(id_cooperative) ON DELETE SET NULL,
     variete VARCHAR(100) NOT NULL,
     date_recolte DATE NULL,
     quantite_disponible DECIMAL(12,2) NOT NULL,
@@ -124,6 +135,10 @@ CREATE TABLE lot_produit (
     devise VARCHAR(5) NOT NULL,
     type_lot VARCHAR(30) NOT NULL,
     statut_lot VARCHAR(20) NOT NULL DEFAULT 'Disponible',
+    statut_validation_coop VARCHAR(20) NULL,
+    valide_par UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE SET NULL,
+    date_validation_coop TIMESTAMP NULL,
+    motif_rejet_coop VARCHAR(300) NULL,
     description TEXT NULL,
     vente_au_detail BOOLEAN NOT NULL DEFAULT FALSE,
     qr_code_unique VARCHAR(255) UNIQUE NOT NULL,
@@ -134,7 +149,8 @@ CREATE TABLE lot_produit (
     CONSTRAINT chk_prix_unitaire CHECK (prix_unitaire > 0.00),
     CONSTRAINT chk_devise CHECK (devise IN ('FCFA', 'EUR', 'USD')),
     CONSTRAINT chk_type_lot CHECK (type_lot IN ('Agricole', 'Gros', 'Détail')),
-    CONSTRAINT chk_statut_lot CHECK (statut_lot IN ('Disponible', 'Réservé', 'Vendu', 'Suspendu')),
+    CONSTRAINT chk_statut_lot CHECK (statut_lot IN ('En attente', 'Disponible', 'Réservé', 'Vendu', 'Suspendu')),
+    CONSTRAINT chk_statut_validation_coop CHECK (statut_validation_coop IS NULL OR statut_validation_coop IN ('En attente', 'Approuvé', 'Rejeté')),
     CONSTRAINT chk_nombre_bids CHECK (nombre_bids_ouverts >= 0)
 );
 
@@ -427,6 +443,45 @@ CREATE TABLE publication_communaute (
     contenu TEXT NOT NULL,
     date_publication TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_type_publication CHECK (type_publication IN ('Discussion', 'Question', 'Besoin_Groupe', 'Alerte_Marche', 'Reponse'))
+);
+
+-- =============================================================================
+-- 26. Table : APPORT_MEMBRE (Suivi Quantitatif des Apports Coopératifs)
+-- =============================================================================
+CREATE TABLE apport_membre (
+    id_apport UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_lot UUID NOT NULL REFERENCES lot_produit(id_lot) ON DELETE CASCADE,
+    id_cooperative UUID NOT NULL REFERENCES cooperative(id_cooperative) ON DELETE CASCADE,
+    id_utilisateur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    quantite_apportee DECIMAL(12,2) NOT NULL,
+    unite_mesure VARCHAR(20) NOT NULL,
+    statut_validation VARCHAR(20) NOT NULL DEFAULT 'En attente',
+    valide_par UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE SET NULL,
+    notes VARCHAR(300) NULL,
+    date_apport TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_validation TIMESTAMP NULL,
+    CONSTRAINT chk_quantite_apportee CHECK (quantite_apportee > 0.00),
+    CONSTRAINT chk_statut_apport CHECK (statut_validation IN ('En attente', 'Validé', 'Rejeté'))
+);
+
+-- =============================================================================
+-- 27. Table : ACTIVITE_COOPERATIVE (Activités Soumises à Validation Admin)
+-- =============================================================================
+CREATE TABLE activite_cooperative (
+    id_activite UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id_cooperative UUID NOT NULL REFERENCES cooperative(id_cooperative) ON DELETE CASCADE,
+    id_auteur UUID NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    type_activite VARCHAR(30) NOT NULL,
+    titre VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL,
+    date_prevue TIMESTAMP NULL,
+    statut_validation VARCHAR(20) NOT NULL DEFAULT 'En attente',
+    valide_par UUID NULL REFERENCES utilisateur(id_utilisateur) ON DELETE SET NULL,
+    motif_rejet VARCHAR(300) NULL,
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_validation TIMESTAMP NULL,
+    CONSTRAINT chk_type_activite CHECK (type_activite IN ('Annonce', 'Transport_Groupe', 'Besoin_Intrants', 'Reunion')),
+    CONSTRAINT chk_statut_activite CHECK (statut_validation IN ('En attente', 'Approuvé', 'Rejeté'))
 );
 
 
