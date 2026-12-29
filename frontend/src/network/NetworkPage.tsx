@@ -699,6 +699,9 @@ const NetworkPage: React.FC<NetworkPageProps> = ({ user, onLogout, onBack, onPro
           </span>
 
           <div className="d-flex align-items-center ms-auto gap-3">
+            <a href="/cooperatives" className="btn btn-light btn-sm d-flex align-items-center">
+              <i className="bi bi-diagram-3 me-1"></i> Coopératives
+            </a>
             <span className="text-white small d-none d-md-inline">
               <i className="bi bi-person-circle me-1"></i>
               <strong>{user.prenom} {user.nom}</strong>

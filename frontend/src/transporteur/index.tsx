@@ -3,6 +3,7 @@ import UserProfileModal from '../shared/UserProfileModal';
 import GlobalSearchBar from '../shared/GlobalSearchBar';
 import LotDetailsModal from '../shared/LotDetailsModal';
 import NetworkNavAlerts from '../shared/NetworkNavAlerts';
+import TrajetDetailsModal from '../shared/TrajetDetailsModal';
 
 interface TransporteurIndexProps {
   user: any;
@@ -13,6 +14,13 @@ interface TransporteurIndexProps {
 
 const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, lots }) => {
   const [searchResultLot, setSearchResultLot] = useState<any | null>(null);
+  const [selectedTrajet, setSelectedTrajet] = useState<any | null>(null);
+  const [highlightedCommandeId, setHighlightedCommandeId] = useState<string | null>(null);
+  const [ratingTarget, setRatingTarget] = useState<any | null>(null);
+  const [ratingCommandeId, setRatingCommandeId] = useState<string>('');
+  const [ratingNote, setRatingNote] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'opportunites' | 'candidatures' | 'courses' | 'vehicules'>('opportunites');
   const [notification, setNotification] = useState<{ msg: string; ok: boolean } | null>(null);
 
@@ -98,6 +106,140 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
     }, 20000);
     return () => clearInterval(interval);
   }, []);
+
+  // Real-time WebSocket updates for transport offers, candidatures, assignments & deliveries
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'AUTH', token }));
+    };
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (
+          data.type === 'TRANSPORT_NEW' ||
+          data.type === 'TRANSPORT_CANDIDATURE' ||
+          data.type === 'TRANSPORT_ASSIGNED' ||
+          data.type === 'TRANSPORT_DELIVERED' ||
+          data.type === 'COMMANDE_CONFIRM' ||
+          data.type === 'COMMANDE_CLOSED' ||
+          data.type === 'COMMANDE_INCIDENT' ||
+          data.type === 'EVALUATION_NEW'
+        ) {
+          fetchTrajets();
+          fetchMesCandidatures();
+          fetchMesCourses();
+          fetchVehicules();
+        }
+      } catch {
+        // ignore malformed frames
+      }
+    };
+    return () => ws.close();
+  }, []);
+
+  const openTrajetById = (trajetId: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(trajetId)) return;
+    const token = getToken();
+    if (!token) return;
+    fetch(`/api/trajets/${encodeURIComponent(trajetId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((trajet) => {
+        if (trajet && trajet.id_trajet) {
+          if (trajet.vehicule?.id_utilisateur === user?.id_utilisateur) {
+            setActiveTab('courses');
+          } else if (Array.isArray(trajet.candidatures) && trajet.candidatures.length > 0) {
+            setActiveTab('candidatures');
+          } else {
+            setActiveTab('opportunites');
+          }
+          setSelectedTrajet(trajet);
+          fetchTrajets();
+          fetchMesCandidatures();
+          fetchMesCourses();
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Deep-link / clickable notification handler: open transport offer by ID
+  useEffect(() => {
+    const urlTrajet = new URLSearchParams(window.location.search).get('trajet');
+    if (urlTrajet) {
+      openTrajetById(urlTrajet);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.id_trajet) openTrajetById(detail.id_trajet);
+    };
+    window.addEventListener('agp:open-trajet', handler);
+    return () => window.removeEventListener('agp:open-trajet', handler);
+  }, []);
+
+  // Deep-link / clickable notification handler: switch to Mes Courses for an order
+  useEffect(() => {
+    const openByCommandeId = (commandeId: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(commandeId)) return;
+      setActiveTab('courses');
+      setHighlightedCommandeId(commandeId);
+      fetchMesCourses();
+      setTimeout(() => setHighlightedCommandeId(null), 6000);
+    };
+
+    const urlCmd = new URLSearchParams(window.location.search).get('commande');
+    if (urlCmd) {
+      openByCommandeId(urlCmd);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.id_commande) openByCommandeId(detail.id_commande);
+    };
+    window.addEventListener('agp:open-commande', handler);
+    return () => window.removeEventListener('agp:open-commande', handler);
+  }, []);
+
+  const submitTransportRating = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ratingTarget || ratingSubmitting) return;
+    setRatingSubmitting(true);
+    const token = getToken();
+    fetch('/api/evaluations/utilisateur', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({
+        id_cible: ratingTarget.id_utilisateur,
+        id_commande: ratingCommandeId || null,
+        note: ratingNote,
+        commentaire: ratingComment.trim() || null
+      })
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur');
+        return data;
+      })
+      .then(() => {
+        showNotif('Merci pour votre évaluation !');
+        setRatingTarget(null);
+        setRatingComment('');
+        setRatingNote(5);
+        fetchMesCourses();
+      })
+      .catch((err) => showNotif(err.message || "Erreur lors de l'évaluation.", false))
+      .finally(() => setRatingSubmitting(false));
+  };
 
   // ============================================================================
   // CANDIDATURE
@@ -291,46 +433,6 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
             <button type="button" className="btn-close" onClick={() => setNotification(null)}></button>
           </div>
         )}
-
-        {/* Dashboard Stats */}
-        <div className="row g-4 mb-5">
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100 text-center" style={{ background: 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)' }}>
-              <div className="card-body p-4 d-flex flex-column justify-content-center">
-                <i className="bi bi-geo-alt-fill text-danger fs-1 mb-2"></i>
-                <h2 className="fw-bold mb-0">{trajetsDisponibles.length}</h2>
-                <div className="text-muted small fw-bold text-uppercase">Offres de Transport</div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100 text-center" style={{ background: 'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)' }}>
-              <div className="card-body p-4 d-flex flex-column justify-content-center text-white">
-                <i className="bi bi-send-check-fill fs-1 mb-2"></i>
-                <h2 className="fw-bold mb-0">{mesCandidatures.length}</h2>
-                <div className="small fw-bold text-uppercase opacity-75">Mes Candidatures</div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100 text-center" style={{ background: 'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)' }}>
-              <div className="card-body p-4 d-flex flex-column justify-content-center">
-                <i className="bi bi-check-circle-fill text-success fs-1 mb-2"></i>
-                <h2 className="fw-bold mb-0">{mesCandidatures.filter((c: any) => c.statut_candidature === 'Acceptée').length}</h2>
-                <div className="text-muted small fw-bold text-uppercase">Acceptées</div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100 text-center" style={{ background: 'linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)' }}>
-              <div className="card-body p-4 d-flex flex-column justify-content-center">
-                <i className="bi bi-truck fs-1 mb-2 text-dark"></i>
-                <h2 className="fw-bold mb-0">{mesVehicules.length}</h2>
-                <div className="text-muted small fw-bold text-uppercase">Mes Véhicules</div>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* ONGLETS */}
         <ul className="nav nav-pills mb-4 pb-2 border-bottom">
@@ -564,15 +666,36 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
                 <p className="text-muted small">Les trajets pour lesquels votre candidature est acceptée apparaîtront ici.</p>
               </div>
             ) : (
-              mesCourses.map((trajet: any, idx: number) => {
+              [...mesCourses]
+                .sort((a: any, b: any) => {
+                  const tsA = new Date(a.date_arrivee || a.candidatures?.[0]?.date_soumission || a.commande?.date_creation || 0).getTime();
+                  const tsB = new Date(b.date_arrivee || b.candidatures?.[0]?.date_soumission || b.commande?.date_creation || 0).getTime();
+                  return tsB - tsA;
+                })
+                .map((trajet: any, idx: number) => {
                 const comp = trajet?.commande?.compositions?.[0];
                 const lot = comp?.lot;
                 const acheteur = trajet?.commande?.acheteur;
+                const producteur = lot?.proprietaire;
                 const isLivre = trajet.statut_transport === 'Livré';
+                const cmdStatus = trajet?.commande?.statut_commande;
+                const isOrderClosed = cmdStatus === 'Clôturée' || cmdStatus === 'Livrée & Payée';
+                const myEvals = Array.isArray(trajet?.commande?.evaluations)
+                  ? trajet.commande.evaluations.filter((ev: any) => ev.id_auteur === user.id_utilisateur)
+                  : [];
+                const ratedBuyer = acheteur && myEvals.some((ev: any) => ev.id_cible === acheteur.id_utilisateur);
+                const ratedProducer = producteur && myEvals.some((ev: any) => ev.id_cible === producteur.id_utilisateur);
+                const isHighlighted = highlightedCommandeId === trajet.id_commande;
 
                 return (
-                  <div className="col-md-6" key={idx}>
-                    <div className="card border-0 shadow-sm rounded-4 h-100 overflow-hidden">
+                  <div className="col-md-6" key={trajet.id_trajet || idx}>
+                    <div
+                      className="card shadow-sm h-100 overflow-hidden"
+                      style={{
+                        borderRadius: '8px',
+                        border: isHighlighted ? '2px solid #A16207' : '1px solid #E5E7EB'
+                      }}
+                    >
                       <div className="card-body p-4">
                         {/* Status */}
                         <div className="d-flex justify-content-between align-items-start mb-3">
@@ -607,8 +730,59 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
                             <i className="bi bi-check-circle-fill me-2"></i>Marquer comme Livré
                           </button>
                         ) : (
-                          <div className="text-center text-success fw-bold p-2 bg-success bg-opacity-10 rounded-pill">
-                            <i className="bi bi-check-all me-2"></i>Livraison confirmée
+                          <div className="d-flex flex-column gap-2">
+                            <div className="text-center text-success fw-bold p-2 bg-success bg-opacity-10" style={{ borderRadius: '6px' }}>
+                              <i className="bi bi-check-all me-2"></i>Livraison confirmée
+                              {cmdStatus === 'En litige' && (
+                                <span className="badge bg-danger ms-2">Incident signalé</span>
+                              )}
+                            </div>
+                            {isOrderClosed && (
+                              <div className="d-flex gap-2">
+                                {producteur && (
+                                  ratedProducer ? (
+                                    <div className="flex-fill small text-center text-muted fw-semibold py-1 border" style={{ borderRadius: '5px', backgroundColor: '#F5F6F4' }}>
+                                      <i className="bi bi-check2-circle text-success me-1"></i>Producteur noté
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-dark btn-sm flex-fill fw-semibold"
+                                      style={{ borderRadius: '5px' }}
+                                      onClick={() => {
+                                        setRatingTarget({ ...producteur, roleLabel: 'Producteur' });
+                                        setRatingCommandeId(trajet.id_commande);
+                                        setRatingNote(5);
+                                        setRatingComment('');
+                                      }}
+                                    >
+                                      <i className="bi bi-star-fill me-1 text-warning"></i>Noter le producteur
+                                    </button>
+                                  )
+                                )}
+                                {acheteur && (
+                                  ratedBuyer ? (
+                                    <div className="flex-fill small text-center text-muted fw-semibold py-1 border" style={{ borderRadius: '5px', backgroundColor: '#F5F6F4' }}>
+                                      <i className="bi bi-check2-circle text-success me-1"></i>Acheteur noté
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-warning btn-sm flex-fill fw-semibold"
+                                      style={{ borderRadius: '5px' }}
+                                      onClick={() => {
+                                        setRatingTarget({ ...acheteur, roleLabel: acheteur.type_acteur || 'Acheteur' });
+                                        setRatingCommandeId(trajet.id_commande);
+                                        setRatingNote(5);
+                                        setRatingComment('');
+                                      }}
+                                    >
+                                      <i className="bi bi-star-fill me-1"></i>Noter l'acheteur
+                                    </button>
+                                  )
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -825,6 +999,74 @@ const TransporteurIndex: React.FC<TransporteurIndexProps> = ({ user, onLogout, l
       {/* MODALS PARTAGÉS */}
       <UserProfileModal user={user} lots={lots} />
       <LotDetailsModal lot={searchResultLot} user={user} onClose={() => setSearchResultLot(null)} />
+      <TrajetDetailsModal
+        trajet={selectedTrajet}
+        user={user}
+        onClose={() => setSelectedTrajet(null)}
+        onOpenCandidature={openCandidatureModal}
+        onConfirmLivraison={validerLivraison}
+      />
+
+      {/* MODAL NOTATION TRIANGULAIRE (OP-08 RS-08.3) */}
+      {ratingTarget && (
+        <div
+          className="modal d-block"
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          style={{ backgroundColor: 'rgba(17, 24, 39, 0.55)', zIndex: 2060 }}
+          onClick={(e) => { if (e.target === e.currentTarget && !ratingSubmitting) setRatingTarget(null); }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '8px', overflow: 'hidden' }}>
+              <div className="modal-header border-0 text-white" style={{ backgroundColor: '#1B4332' }}>
+                <h5 className="modal-title fw-bold mb-0">
+                  <i className="bi bi-star-fill me-2"></i>Noter {ratingTarget.prenom} {ratingTarget.nom}
+                </h5>
+                <button type="button" className="btn-close btn-close-white" disabled={ratingSubmitting} onClick={() => setRatingTarget(null)}></button>
+              </div>
+              <form onSubmit={submitTransportRating}>
+                <div className="modal-body p-4 text-center">
+                  <div className="text-muted small mb-3">{ratingTarget.roleLabel || ratingTarget.type_acteur}</div>
+                  <div className="d-flex justify-content-center gap-2 mb-3">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        type="button"
+                        key={n}
+                        className="btn p-1"
+                        style={{ color: n <= ratingNote ? '#A16207' : '#D1D5DB', fontSize: '2rem', background: 'none', border: 'none' }}
+                        onClick={() => setRatingNote(n)}
+                      >
+                        <i className={`bi ${n <= ratingNote ? 'bi-star-fill' : 'bi-star'}`}></i>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-start">
+                    <label className="form-label small fw-semibold">Commentaire (optionnel)</label>
+                    <textarea
+                      className="form-control"
+                      style={{ borderRadius: '5px' }}
+                      rows={3}
+                      maxLength={500}
+                      placeholder="Qualité de la collaboration, ponctualité au chargement/déchargement…"
+                      value={ratingComment}
+                      onChange={(e) => setRatingComment(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer border-top" style={{ backgroundColor: '#F5F6F4' }}>
+                  <button type="button" className="btn btn-light btn-sm border fw-semibold" style={{ borderRadius: '5px' }} disabled={ratingSubmitting} onClick={() => setRatingTarget(null)}>
+                    Annuler
+                  </button>
+                  <button type="submit" className="btn btn-sm text-white fw-semibold px-4" style={{ backgroundColor: '#1B4332', borderRadius: '5px' }} disabled={ratingSubmitting}>
+                    {ratingSubmitting ? 'Envoi…' : 'Envoyer la note'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
       
     </div>
   );

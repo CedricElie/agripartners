@@ -9,6 +9,7 @@ import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { registerNetworkRoutes } from './network';
+import { registerCooperativeRoutes } from './cooperatives';
 
 dotenv.config();
 
@@ -66,6 +67,13 @@ app.post('/api/auth/register', async (req, res) => {
 
     if (!nom || !prenom || !nom_utilisateur || !email || !telephone || !mot_de_passe || !type_acteur) {
       return res.status(400).json({ error: 'Tous les champs obligatoires doivent être renseignés.' });
+    }
+
+    // Rule 3: A cooperative is an organization made of member users, not a standalone user role
+    if (String(type_acteur).trim() === 'Coopérative') {
+      return res.status(400).json({
+        error: "Une coopérative est une organisation regroupant des membres : inscrivez-vous avec votre profil individuel (ex. Agriculteur, Grossiste) puis créez ou rejoignez une coopérative dans l'espace Coopératives."
+      });
     }
 
     // Hasher le mot de passe
@@ -223,19 +231,44 @@ app.get('/api/lots', async (req, res) => {
   try {
     const lots = await prisma.lotProduit.findMany({
       where: {
-        statut_lot: 'Disponible'
+        statut_lot: 'Disponible',
+        OR: [
+          { id_cooperative: null },
+          { statut_validation_coop: 'Approuvé' }
+        ]
       },
       include: {
         photos: true,
+        cooperative: {
+          select: { id_cooperative: true, nom_cooperative: true, localisation_siege: true }
+        },
+        apports: {
+          where: { statut_validation: 'Validé' },
+          include: {
+            membre: {
+              select: { id_utilisateur: true, prenom: true, nom: true, localite: true }
+            }
+          },
+          orderBy: { date_apport: 'asc' }
+        },
         proprietaire: {
           select: {
+            id_utilisateur: true,
             nom: true,
             prenom: true,
             nom_utilisateur: true,
             email: true,
             telephone: true,
             type_acteur: true,
-            localite: true
+            localite: true,
+            adhesions: {
+              where: { statut_adhesion: 'Actif' },
+              include: {
+                cooperative: {
+                  select: { id_cooperative: true, nom_cooperative: true }
+                }
+              }
+            }
           }
         },
         bids: {
@@ -255,7 +288,7 @@ app.get('/api/lots', async (req, res) => {
         date_recolte: 'desc'
       }
     });
-    
+
     // Map database fields to front-end camelCase expected names or leave as-is if frontend maps them.
     // Let's return the structured DB response that mapped directly.
     return res.json(lots);
@@ -268,10 +301,10 @@ app.get('/api/lots', async (req, res) => {
 app.post('/api/lots', async (req, res) => {
   try {
     const { variete, date_recolte, quantite_disponible, unite_mesure, prix_unitaire, devise, type_lot, description, vente_au_detail, photos } = req.body;
-    
+
     const authHeader = req.headers.authorization;
     let userId = req.body.id_utilisateur;
-    
+
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       try {
@@ -284,6 +317,17 @@ app.post('/api/lots', async (req, res) => {
 
     if (!userId) {
       return res.status(401).json({ error: 'Accès refusé. Authentification requise pour publier un lot.' });
+    }
+
+    // Rule 3: Prevent legacy Coopérative accounts from publishing orphaned standalone lots (id_cooperative = NULL)
+    const publisher = await prisma.utilisateur.findUnique({
+      where: { id_utilisateur: userId },
+      select: { type_acteur: true }
+    });
+    if (publisher?.type_acteur === 'Coopérative') {
+      return res.status(403).json({
+        error: "Un compte Coopérative ne peut pas publier un lot isolé. Utilisez l'espace Coopératives (/cooperatives) pour publier et valider des lots collectifs."
+      });
     }
 
     if (!variete || !quantite_disponible || !prix_unitaire || !unite_mesure || !devise || !type_lot) {
@@ -330,7 +374,7 @@ app.put('/api/lots/:id', async (req, res) => {
 
     const authHeader = req.headers.authorization;
     let userId: string | null = null;
-    
+
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       try {
@@ -392,7 +436,7 @@ app.delete('/api/lots/:id', async (req, res) => {
     const { id } = req.params;
     const authHeader = req.headers.authorization;
     let userId: string | null = null;
-    
+
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       try {
@@ -442,6 +486,36 @@ const authenticateToken = (req: any, res: any, next: any) => {
   }
 };
 
+async function getCoopManagerIds(cooperativeId: string | null | undefined): Promise<string[]> {
+  if (!cooperativeId) return [];
+  const managers = await prisma.adherer.findMany({
+    where: {
+      id_cooperative: cooperativeId,
+      statut_adhesion: 'Actif',
+      role_coop: { in: ['Admin', 'Gestionnaire'] }
+    },
+    select: { id_utilisateur: true }
+  });
+  return managers.map((m) => m.id_utilisateur);
+}
+
+async function canManageLot(
+  userId: string,
+  lot: { id_utilisateur: string; id_cooperative?: string | null },
+  isAdminFlag?: boolean
+): Promise<boolean> {
+  if (isAdminFlag === true || lot.id_utilisateur === userId) return true;
+  if (!lot.id_cooperative) return false;
+  const membership = await prisma.adherer.findUnique({
+    where: { id_utilisateur_id_cooperative: { id_utilisateur: userId, id_cooperative: lot.id_cooperative } },
+    select: { statut_adhesion: true, role_coop: true }
+  });
+  return (
+    membership?.statut_adhesion === 'Actif' &&
+    (membership.role_coop === 'Admin' || membership.role_coop === 'Gestionnaire')
+  );
+}
+
 app.post('/api/bids', authenticateToken, async (req, res) => {
   try {
     const { id_lot, prix_offert, quantite_proposee, devise } = req.body;
@@ -452,7 +526,8 @@ app.post('/api/bids', authenticateToken, async (req, res) => {
     }
 
     const lot = await prisma.lotProduit.findUnique({
-      where: { id_lot }
+      where: { id_lot },
+      include: { cooperative: { select: { nom_cooperative: true } } }
     });
 
     if (!lot) {
@@ -479,6 +554,30 @@ app.post('/api/bids', authenticateToken, async (req, res) => {
       where: { id_lot },
       data: { nombre_bids_ouverts: { increment: 1 } }
     });
+
+    // Notify seller AND cooperative bureau managers (if pooled cooperative lot)
+    const coopManagerIds = await getCoopManagerIds(lot.id_cooperative);
+    const sellerTargets = Array.from(new Set([lot.id_utilisateur, ...coopManagerIds])).filter((uid) => uid !== userId);
+    if (sellerTargets.length > 0) {
+      const buyer = await prisma.utilisateur.findUnique({
+        where: { id_utilisateur: userId },
+        select: { prenom: true, nom: true }
+      });
+      const buyerName = buyer ? `${buyer.prenom} ${buyer.nom}` : 'Un acheteur';
+      const coopSuffix = lot.cooperative ? ` (Lot collectif ${lot.cooperative.nom_cooperative})` : '';
+      await Promise.all(
+        sellerTargets.map((targetId) =>
+          createAndPushNotification({
+            id_utilisateur: targetId,
+            titre: lot.cooperative ? 'Nouvelle offre — Lot coopératif' : 'Nouvelle offre reçue (Bid)',
+            message: `${buyerName} propose ${prix_offert} ${devise || lot.devise || 'FCFA'} (${qty} ${lot.unite_mesure}) pour ${lot.variete}${coopSuffix}.`,
+            type: 'BID_NEW',
+            lien_redirection: `/?bid=${newBid.id_bid}`,
+            wsPayload: { id_bid: newBid.id_bid }
+          })
+        )
+      );
+    }
 
     return res.status(201).json(newBid);
   } catch (error) {
@@ -520,46 +619,231 @@ app.get('/api/bids/my', authenticateToken, async (req, res) => {
   }
 });
 
-// Récupérer les messages d'un Bid
+// Récupérer un Bid spécifique (ROG-09: acheteur ou propriétaire du lot uniquement)
+app.get('/api/bids/:id', authenticateToken, async (req, res) => {
+  try {
+    const bidId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(bidId)) return res.status(400).json({ error: 'ID bid invalide.' });
+    const userId = (req as any).user.id_utilisateur;
+
+    const bid = await prisma.bid.findUnique({
+      where: { id_bid: bidId },
+      include: {
+        acheteur: { select: { id_utilisateur: true, nom: true, prenom: true, type_acteur: true, localite: true } },
+        lot: {
+          include: {
+            proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, type_acteur: true, localite: true } },
+            photos: { select: { chemin_url: true }, take: 1 }
+          }
+        },
+        messages: {
+          include: { expediteur: { select: { id_utilisateur: true, nom: true, prenom: true, type_acteur: true } } },
+          orderBy: { date_envoi: 'asc' }
+        }
+      }
+    });
+
+    if (!bid) return res.status(404).json({ error: 'Bid introuvable.' });
+    const canManage = await canManageLot(userId, bid.lot, (req as any).user.is_admin);
+    if (bid.id_acheteur !== userId && !canManage) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette négociation (ROG-09).' });
+    }
+
+    // Mark notifications for this bid conversation as read
+    await prisma.notification.updateMany({
+      where: { id_utilisateur: userId, lien_redirection: `/?bid=${bidId}`, lue: false },
+      data: { lue: true }
+    });
+
+    return res.json(bid);
+  } catch (error) {
+    console.error('Error fetching single bid:', error);
+    return res.status(500).json({ error: 'Erreur lors de la récupération du bid.' });
+  }
+});
+
+// Récupérer les messages d'un Bid (ROG-09)
 app.get('/api/bids/:id/messages', authenticateToken, async (req, res) => {
   try {
+    const bidId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(bidId)) return res.status(400).json({ error: 'ID bid invalide.' });
+    const userId = (req as any).user.id_utilisateur;
+
+    const bid = await prisma.bid.findUnique({
+      where: { id_bid: bidId },
+      include: { lot: { select: { id_utilisateur: true, id_cooperative: true } } }
+    });
+    if (!bid) return res.status(404).json({ error: 'Bid introuvable.' });
+    const canManage = await canManageLot(userId, bid.lot, (req as any).user.is_admin);
+    if (bid.id_acheteur !== userId && !canManage) {
+      return res.status(403).json({ error: 'Accès refusé à cette conversation (ROG-09).' });
+    }
+
     const messages = await prisma.messageTchat.findMany({
-      where: { id_bid: req.params.id },
+      where: { id_bid: bidId },
       include: {
         expediteur: {
-          select: { nom: true, prenom: true, type_acteur: true }
+          select: { id_utilisateur: true, nom: true, prenom: true, type_acteur: true }
         }
       },
       orderBy: { date_envoi: 'asc' }
     });
+
+    // Mark unread notifications for this bid as read when viewing the conversation
+    await prisma.notification.updateMany({
+      where: { id_utilisateur: userId, lien_redirection: `/?bid=${bidId}`, lue: false },
+      data: { lue: true }
+    });
+
     return res.json(messages);
   } catch (error) {
     return res.status(500).json({ error: 'Erreur lors de la récupération des messages.' });
   }
 });
 
-// Envoyer un message dans un Bid
+// Envoyer un message dans un Bid (ROG-09 + notification persistante + WebSocket temps réel)
 app.post('/api/bids/:id/messages', authenticateToken, async (req, res) => {
   try {
-    const { contenu_texte } = req.body;
+    const bidId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(bidId)) return res.status(400).json({ error: 'ID bid invalide.' });
+    const contenu_texte = typeof req.body?.contenu_texte === 'string' ? req.body.contenu_texte.trim() : '';
     const userId = (req as any).user.id_utilisateur;
-    if (!contenu_texte) return res.status(400).json({ error: 'Contenu vide.' });
-    
+    if (!contenu_texte || contenu_texte.length > 2000) {
+      return res.status(400).json({ error: 'Contenu invalide (1 à 2000 caractères).' });
+    }
+
+    const bid = await prisma.bid.findUnique({
+      where: { id_bid: bidId },
+      include: { lot: { select: { id_utilisateur: true, id_cooperative: true, variete: true } } }
+    });
+    if (!bid) return res.status(404).json({ error: 'Bid introuvable.' });
+    const canManage = await canManageLot(userId, bid.lot, (req as any).user.is_admin);
+    if (bid.id_acheteur !== userId && !canManage) {
+      return res.status(403).json({ error: 'Accès refusé à cette négociation (ROG-09).' });
+    }
+
     const message = await prisma.messageTchat.create({
       data: {
-        id_bid: req.params.id,
+        id_bid: bidId,
         id_expediteur: userId,
         contenu_texte
       },
       include: {
         expediteur: {
-          select: { nom: true, prenom: true, type_acteur: true }
+          select: { id_utilisateur: true, nom: true, prenom: true, type_acteur: true }
         }
       }
     });
+
+    // Notify the other party (or coop bureau managers on pooled lots) via persistent notification + real-time WS
+    const senderName = `${message.expediteur.prenom} ${message.expediteur.nom}`;
+    const preview = contenu_texte.length > 90 ? `${contenu_texte.slice(0, 90)}…` : contenu_texte;
+    const recipientIds =
+      userId === bid.id_acheteur
+        ? Array.from(new Set([bid.lot.id_utilisateur, ...(await getCoopManagerIds(bid.lot.id_cooperative))])).filter(
+          (uid) => uid !== userId
+        )
+        : [bid.id_acheteur];
+
+    await Promise.all(
+      recipientIds.map((rid) =>
+        createAndPushNotification({
+          id_utilisateur: rid,
+          titre: `Négociation — ${bid.lot.variete}`,
+          message: `${senderName} : ${preview}`,
+          type: 'BID_MESSAGE',
+          lien_redirection: `/?bid=${bidId}`,
+          wsPayload: { id_bid: bidId, message }
+        })
+      )
+    );
+    // Also sync sender's other open tabs
+    notifyUser(userId, {
+      type: 'BID_MESSAGE',
+      id_bid: bidId,
+      message
+    });
+
     return res.status(201).json(message);
   } catch (error) {
-    return res.status(500).json({ error: 'Erreur lors de l\'envoi du message.' });
+    console.error('Error sending bid message:', error);
+    return res.status(500).json({ error: "Erreur lors de l'envoi du message." });
+  }
+});
+
+// ============================================================================
+// NOTIFICATIONS PERSISTANTES (HISTORIQUE & CONVERSATIONS ACTIONNABLES)
+// ============================================================================
+app.get('/api/notifications', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as any).user.id_utilisateur;
+    const rawLimit = parseInt(String(req.query.limit || '50'), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
+    const onlyUnread = req.query.only_unread === 'true';
+    const category = typeof req.query.category === 'string' ? req.query.category : 'all';
+
+    const where: any = { id_utilisateur: userId };
+    if (onlyUnread) where.lue = false;
+    if (category === 'bids') {
+      where.type = { in: ['BID_NEW', 'BID_MESSAGE', 'BID_STATUS'] };
+    } else if (category === 'transport') {
+      where.type = { in: ['TRANSPORT_NEW', 'TRANSPORT_CANDIDATURE', 'TRANSPORT_ASSIGNED', 'TRANSPORT_DELIVERED'] };
+    } else if (category === 'commandes') {
+      where.type = { in: ['COMMANDE_CONFIRM', 'COMMANDE_CLOSED', 'COMMANDE_INCIDENT', 'EVALUATION_NEW'] };
+    } else if (category === 'reseau') {
+      where.type = { in: ['CONNECTION_INVITE', 'CONNECTION_UPDATED', 'COOP_INVITE', 'COOP_MEMBER_UPDATED', 'COOP_LOT_VALIDATED'] };
+    }
+
+    const [notifications, unread_count, total_count] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        orderBy: { date_creation: 'desc' },
+        take: limit
+      }),
+      prisma.notification.count({
+        where: { id_utilisateur: userId, lue: false }
+      }),
+      prisma.notification.count({
+        where: { id_utilisateur: userId }
+      })
+    ]);
+
+    return res.json({ notifications, unread_count, total_count });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    return res.status(500).json({ error: 'Erreur lors du chargement des notifications.' });
+  }
+});
+
+app.put('/api/notifications/read-all', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as any).user.id_utilisateur;
+    await prisma.notification.updateMany({
+      where: { id_utilisateur: userId, lue: false },
+      data: { lue: true }
+    });
+    return res.json({ message: 'Notifications marquées comme lues.' });
+  } catch (error) {
+    return res.status(500).json({ error: 'Erreur.' });
+  }
+});
+
+app.put('/api/notifications/:id/read', authenticateToken, async (req, res) => {
+  try {
+    const notifId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(notifId)) return res.status(400).json({ error: 'ID invalide.' });
+    const userId = (req as any).user.id_utilisateur;
+    const existing = await prisma.notification.findUnique({ where: { id_notification: notifId } });
+    if (!existing || existing.id_utilisateur !== userId) {
+      return res.status(404).json({ error: 'Notification introuvable.' });
+    }
+    const updated = await prisma.notification.update({
+      where: { id_notification: notifId },
+      data: { lue: true }
+    });
+    return res.json(updated);
+  } catch (error) {
+    return res.status(500).json({ error: 'Erreur.' });
   }
 });
 
@@ -591,9 +875,10 @@ app.put('/api/bids/:id/status', authenticateToken, async (req, res) => {
       return res.status(404).json({ error: 'Bid introuvable.' });
     }
 
-    // Security: only the lot owner (vendeur) can accept/refuse bids
-    if (bid.lot.id_utilisateur !== (req as any).user.id_utilisateur) {
-      return res.status(403).json({ error: 'Seul le propriétaire du lot peut gérer les bids.' });
+    // Security: lot owner or active Admin/Gestionnaire of the lot's cooperative can accept/refuse bids
+    const canManage = await canManageLot((req as any).user.id_utilisateur, bid.lot, (req as any).user.is_admin);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Seul le propriétaire du lot ou le bureau de sa coopérative peut gérer les bids.' });
     }
 
     // Prevent re-processing already resolved bids
@@ -676,6 +961,17 @@ app.put('/api/bids/:id/status', authenticateToken, async (req, res) => {
         return { bid: updatedBid, commande, expiredCount: incompatibleBids.length };
       });
 
+      const acceptNotif = await prisma.notification.create({
+        data: {
+          id_utilisateur: bid.id_acheteur,
+          titre: `Offre acceptée — ${bid.lot.variete}`,
+          message: `Votre offre a été acceptée ! Commande #${result.commande.id_commande.substring(0, 8)} créée.`,
+          type: 'BID_STATUS',
+          lien_redirection: `/?bid=${bidId}`
+        }
+      });
+      notifyUser(bid.id_acheteur, { type: 'BID_STATUS', id_bid: bidId, statut_bid: 'Accepté', notification: acceptNotif });
+
       return res.json({
         bid: result.bid,
         commande: result.commande,
@@ -688,6 +984,17 @@ app.put('/api/bids/:id/status', authenticateToken, async (req, res) => {
         where: { id_bid: bidId },
         data: { statut_bid: 'Refusé' }
       });
+
+      const refuseNotif = await prisma.notification.create({
+        data: {
+          id_utilisateur: bid.id_acheteur,
+          titre: `Offre refusée — ${bid.lot.variete}`,
+          message: `Votre offre sur ${bid.lot.variete} a été refusée par le vendeur.`,
+          type: 'BID_STATUS',
+          lien_redirection: `/?bid=${bidId}`
+        }
+      });
+      notifyUser(bid.id_acheteur, { type: 'BID_STATUS', id_bid: bidId, statut_bid: 'Refusé', notification: refuseNotif });
 
       // Decrement open bid counter
       await prisma.lotProduit.update({
@@ -720,6 +1027,10 @@ app.get('/api/commandes/me', authenticateToken, async (req, res) => {
     const commandesAcheteur = await prisma.commande.findMany({
       where: { id_utilisateur: userId },
       include: {
+        transaction: true,
+        evaluations: {
+          select: { id_auteur: true, id_cible: true, note: true }
+        },
         compositions: {
           include: {
             lot: {
@@ -734,14 +1045,14 @@ app.get('/api/commandes/me', authenticateToken, async (req, res) => {
           include: {
             vehicule: {
               include: {
-                proprietaire: { select: { nom: true, prenom: true, telephone: true, localite: true } }
+                proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
               }
             },
             candidatures: {
               include: {
                 vehicule: {
                   include: {
-                    proprietaire: { select: { nom: true, prenom: true, telephone: true, localite: true } }
+                    proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
                   }
                 }
               },
@@ -753,23 +1064,61 @@ app.get('/api/commandes/me', authenticateToken, async (req, res) => {
       orderBy: { date_creation: 'desc' }
     });
 
-    // Commandes on my lots (I am the vendor)
+    // Commandes on my lots OR pooled lots of cooperatives I administer/manage
+    const managedCoopRows = await prisma.adherer.findMany({
+      where: {
+        id_utilisateur: userId,
+        statut_adhesion: 'Actif',
+        role_coop: { in: ['Admin', 'Gestionnaire'] }
+      },
+      select: { id_cooperative: true }
+    });
+    const managedCoopIds = managedCoopRows.map((r) => r.id_cooperative);
+
     const commandesVendeur = await prisma.commande.findMany({
       where: {
         compositions: {
           some: {
-            lot: { id_utilisateur: userId }
+            lot: {
+              OR: [
+                { id_utilisateur: userId },
+                ...(managedCoopIds.length > 0 ? [{ id_cooperative: { in: managedCoopIds } }] : [])
+              ]
+            }
           }
         }
       },
       include: {
-        acheteur: { select: { nom: true, prenom: true, telephone: true, localite: true, type_acteur: true } },
+        transaction: true,
+        evaluations: {
+          select: { id_auteur: true, id_cible: true, note: true }
+        },
+        acheteur: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true, type_acteur: true } },
         compositions: {
           include: {
             lot: {
               include: {
                 photos: { take: 1, select: { chemin_url: true } }
               }
+            }
+          }
+        },
+        trajet: {
+          include: {
+            vehicule: {
+              include: {
+                proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
+              }
+            },
+            candidatures: {
+              include: {
+                vehicule: {
+                  include: {
+                    proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
+                  }
+                }
+              },
+              orderBy: { date_soumission: 'asc' as const }
             }
           }
         }
@@ -787,10 +1136,10 @@ app.get('/api/commandes/me', authenticateToken, async (req, res) => {
   }
 });
 
-// PUT /api/commandes/:id/confirm-vendeur — Vendeur confirme paiement reçu
+// PUT /api/commandes/:id/confirm-vendeur — Vendeur confirme remise / livraison physique (OP-08)
 app.put('/api/commandes/:id/confirm-vendeur', authenticateToken, async (req, res) => {
   try {
-    const commandeId = req.params.id;
+    const commandeId = String(req.params.id);
     if (!UUID_REGEX_GLOBAL.test(commandeId)) {
       return res.status(400).json({ error: 'ID commande invalide.' });
     }
@@ -801,22 +1150,44 @@ app.put('/api/commandes/:id/confirm-vendeur', authenticateToken, async (req, res
     const commande = await prisma.commande.findUnique({
       where: { id_commande: commandeId },
       include: {
-        compositions: { include: { lot: true } }
+        acheteur: { select: { id_utilisateur: true, prenom: true, nom: true } },
+        compositions: {
+          include: {
+            lot: {
+              include: {
+                proprietaire: { select: { id_utilisateur: true, prenom: true, nom: true } }
+              }
+            }
+          }
+        },
+        trajet: {
+          include: {
+            vehicule: { select: { id_utilisateur: true } }
+          }
+        }
       }
     });
 
     if (!commande) return res.status(404).json({ error: 'Commande introuvable.' });
 
-    const isVendeur = commande.compositions.some((c: any) => c.lot.id_utilisateur === userId);
+    const isVendeur = (
+      await Promise.all(
+        commande.compositions.map((c: any) => canManageLot(userId, c.lot, (req as any).user.is_admin))
+      )
+    ).some(Boolean);
     if (!isVendeur) {
-      return res.status(403).json({ error: 'Seul le vendeur du lot peut confirmer le paiement.' });
+      return res.status(403).json({ error: 'Seul le vendeur du lot ou le bureau de sa coopérative peut confirmer la remise.' });
     }
 
-    // Update or create the transaction record with vendeur confirmation
+    if (commande.statut_commande === 'Clôturée' || commande.statut_commande === 'Livrée & Payée') {
+      return res.status(400).json({ error: 'Cette commande est déjà clôturée.' });
+    }
+
     let transaction = await prisma.transaction.findUnique({
       where: { id_commande: commandeId }
     });
 
+    let closedNow = false;
     if (!transaction) {
       transaction = await prisma.transaction.create({
         data: {
@@ -828,7 +1199,8 @@ app.put('/api/commandes/:id/confirm-vendeur', authenticateToken, async (req, res
         }
       });
     } else if (transaction.statut_confirmation === 'Confirmé par l\'acheteur') {
-      // Both parties confirmed — close the transaction (OP-08 RS-08.1)
+      // Both parties confirmed — close the order (OP-08 RS-08.1)
+      closedNow = true;
       transaction = await prisma.transaction.update({
         where: { id_commande: commandeId },
         data: {
@@ -836,12 +1208,10 @@ app.put('/api/commandes/:id/confirm-vendeur', authenticateToken, async (req, res
           date_confirmation_effective: new Date()
         }
       });
-      // Update commande status
       await prisma.commande.update({
         where: { id_commande: commandeId },
-        data: { statut_commande: 'Livrée & Payée' }
+        data: { statut_commande: 'Clôturée' }
       });
-      // Update lot status to "Vendu" for each lot in the commande
       for (const comp of commande.compositions) {
         await prisma.lotProduit.update({
           where: { id_lot: (comp as any).id_lot },
@@ -855,17 +1225,67 @@ app.put('/api/commandes/:id/confirm-vendeur', authenticateToken, async (req, res
       });
     }
 
-    return res.json({ transaction, message: 'Confirmation vendeur enregistrée.' });
+    const lotLabel = commande.compositions[0]?.lot?.variete || 'votre commande';
+    const vendorName = commande.compositions[0]?.lot?.proprietaire
+      ? `${commande.compositions[0].lot.proprietaire.prenom} ${commande.compositions[0].lot.proprietaire.nom}`
+      : 'Le producteur';
+    const link = `/?commande=${commandeId}`;
+    const transporterId = commande.trajet?.vehicule?.id_utilisateur;
+
+    if (closedNow) {
+      const notifyTargets = Array.from(
+        new Set([userId, commande.id_utilisateur, ...(transporterId ? [transporterId] : [])])
+      );
+      await Promise.all(
+        notifyTargets.map((targetId) =>
+          createAndPushNotification({
+            id_utilisateur: targetId,
+            titre: 'Commande livrée et clôturée',
+            message: `La livraison de ${lotLabel} est doublement confirmée et clôturée. Vous pouvez désormais noter vos partenaires.`,
+            type: 'COMMANDE_CLOSED',
+            lien_redirection: link,
+            wsPayload: { id_commande: commandeId, statut_commande: 'Clôturée' }
+          })
+        )
+      );
+    } else {
+      await Promise.all([
+        createAndPushNotification({
+          id_utilisateur: commande.id_utilisateur,
+          titre: 'Remise confirmée par le producteur',
+          message: `${vendorName} a confirmé la remise/livraison de ${lotLabel}. Confirmez votre réception pour clôturer la commande.`,
+          type: 'COMMANDE_CONFIRM',
+          lien_redirection: link,
+          wsPayload: { id_commande: commandeId }
+        }),
+        createAndPushNotification({
+          id_utilisateur: userId,
+          titre: 'Confirmation de remise enregistrée',
+          message: `Votre confirmation de remise pour ${lotLabel} est enregistrée. En attente de la confirmation de réception par l'acheteur.`,
+          type: 'COMMANDE_CONFIRM',
+          lien_redirection: link,
+          wsPayload: { id_commande: commandeId }
+        })
+      ]);
+    }
+
+    return res.json({
+      transaction,
+      statut_commande: closedNow ? 'Clôturée' : commande.statut_commande,
+      message: closedNow
+        ? 'Commande livrée et clôturée avec succès ! Vous pouvez maintenant noter vos partenaires.'
+        : 'Confirmation de remise enregistrée. En attente de la confirmation de réception par l\'acheteur.'
+    });
   } catch (error) {
     console.error('Confirm vendeur error:', error);
     return res.status(500).json({ error: 'Erreur de confirmation.' });
   }
 });
 
-// PUT /api/commandes/:id/confirm-acheteur — Acheteur confirme réception
+// PUT /api/commandes/:id/confirm-acheteur — Acheteur confirme réception physique (OP-08)
 app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, res) => {
   try {
-    const commandeId = req.params.id;
+    const commandeId = String(req.params.id);
     if (!UUID_REGEX_GLOBAL.test(commandeId)) {
       return res.status(400).json({ error: 'ID commande invalide.' });
     }
@@ -875,7 +1295,17 @@ app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, re
     const commande = await prisma.commande.findUnique({
       where: { id_commande: commandeId },
       include: {
-        compositions: { include: { lot: true } }
+        acheteur: { select: { id_utilisateur: true, prenom: true, nom: true } },
+        compositions: {
+          include: {
+            lot: { select: { id_lot: true, id_utilisateur: true, id_cooperative: true, variete: true } }
+          }
+        },
+        trajet: {
+          include: {
+            vehicule: { select: { id_utilisateur: true } }
+          }
+        }
       }
     });
 
@@ -886,10 +1316,15 @@ app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, re
       return res.status(403).json({ error: 'Seul l\'acheteur peut confirmer la réception.' });
     }
 
+    if (commande.statut_commande === 'Clôturée' || commande.statut_commande === 'Livrée & Payée') {
+      return res.status(400).json({ error: 'Cette commande est déjà clôturée.' });
+    }
+
     let transaction = await prisma.transaction.findUnique({
       where: { id_commande: commandeId }
     });
 
+    let closedNow = false;
     if (!transaction) {
       transaction = await prisma.transaction.create({
         data: {
@@ -901,7 +1336,8 @@ app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, re
         }
       });
     } else if (transaction.statut_confirmation === 'Confirmé par le vendeur') {
-      // Both parties confirmed — close the transaction (OP-08 RS-08.1)
+      // Both parties confirmed — close the order (OP-08 RS-08.1)
+      closedNow = true;
       transaction = await prisma.transaction.update({
         where: { id_commande: commandeId },
         data: {
@@ -911,7 +1347,7 @@ app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, re
       });
       await prisma.commande.update({
         where: { id_commande: commandeId },
-        data: { statut_commande: 'Livrée & Payée' }
+        data: { statut_commande: 'Clôturée' }
       });
       for (const comp of commande.compositions) {
         await prisma.lotProduit.update({
@@ -926,15 +1362,170 @@ app.put('/api/commandes/:id/confirm-acheteur', authenticateToken, async (req, re
       });
     }
 
-    return res.json({ transaction, message: 'Confirmation acheteur enregistrée.' });
+    const lotLabel = commande.compositions[0]?.lot?.variete || 'votre commande';
+    const buyerName = commande.acheteur ? `${commande.acheteur.prenom} ${commande.acheteur.nom}` : "L'acheteur";
+    const link = `/?commande=${commandeId}`;
+    const producerIds = Array.from(new Set(commande.compositions.map((c) => c.lot.id_utilisateur)));
+    const transporterId = commande.trajet?.vehicule?.id_utilisateur;
+
+    if (closedNow) {
+      const notifyTargets = Array.from(
+        new Set([...producerIds, userId, ...(transporterId ? [transporterId] : [])])
+      );
+      await Promise.all(
+        notifyTargets.map((targetId) =>
+          createAndPushNotification({
+            id_utilisateur: targetId,
+            titre: 'Commande livrée et clôturée',
+            message: `La réception de ${lotLabel} est doublement confirmée et clôturée. Vous pouvez désormais noter vos partenaires.`,
+            type: 'COMMANDE_CLOSED',
+            lien_redirection: link,
+            wsPayload: { id_commande: commandeId, statut_commande: 'Clôturée' }
+          })
+        )
+      );
+    } else {
+      await Promise.all([
+        ...producerIds
+          .filter((pid) => pid !== userId)
+          .map((pid) =>
+            createAndPushNotification({
+              id_utilisateur: pid,
+              titre: 'Réception confirmée par l\'acheteur',
+              message: `${buyerName} a confirmé la réception de ${lotLabel}. Confirmez la remise de votre côté pour clôturer la commande.`,
+              type: 'COMMANDE_CONFIRM',
+              lien_redirection: link,
+              wsPayload: { id_commande: commandeId }
+            })
+          ),
+        createAndPushNotification({
+          id_utilisateur: userId,
+          titre: 'Réception enregistrée',
+          message: `Votre confirmation de réception pour ${lotLabel} est enregistrée. En attente de la confirmation du producteur.`,
+          type: 'COMMANDE_CONFIRM',
+          lien_redirection: link,
+          wsPayload: { id_commande: commandeId }
+        })
+      ]);
+    }
+
+    return res.json({
+      transaction,
+      statut_commande: closedNow ? 'Clôturée' : commande.statut_commande,
+      message: closedNow
+        ? 'Commande livrée et clôturée avec succès ! Vous pouvez noter le producteur et le transporteur.'
+        : 'Confirmation de réception enregistrée. En attente de la confirmation du producteur.'
+    });
   } catch (error) {
     console.error('Confirm acheteur error:', error);
     return res.status(500).json({ error: 'Erreur de confirmation.' });
   }
 });
 
+// PUT /api/commandes/:id/incident — Signaler un incident de livraison / non-conformité (OP-08 RS-08.2)
+app.put('/api/commandes/:id/incident', authenticateToken, async (req, res) => {
+  try {
+    const commandeId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(commandeId)) {
+      return res.status(400).json({ error: 'ID commande invalide.' });
+    }
+    const motif = typeof req.body?.motif === 'string' ? req.body.motif.trim() : '';
+    if (motif.length < 5 || motif.length > 1000) {
+      return res.status(400).json({ error: 'Veuillez décrire l\'incident (5 à 1000 caractères).' });
+    }
+
+    const userId = (req as any).user.id_utilisateur;
+    const commande = await prisma.commande.findUnique({
+      where: { id_commande: commandeId },
+      include: {
+        acheteur: { select: { id_utilisateur: true, prenom: true, nom: true } },
+        compositions: {
+          include: {
+            lot: { select: { id_lot: true, id_utilisateur: true, id_cooperative: true, variete: true } }
+          }
+        },
+        trajet: {
+          include: {
+            vehicule: { select: { id_utilisateur: true } }
+          }
+        }
+      }
+    });
+
+    if (!commande) return res.status(404).json({ error: 'Commande introuvable.' });
+
+    const producerIds = Array.from(new Set(commande.compositions.map((c) => c.lot.id_utilisateur)));
+    const isBuyer = commande.id_utilisateur === userId;
+    const isProducer = (
+      await Promise.all(
+        commande.compositions.map((c: any) => canManageLot(userId, c.lot, (req as any).user.is_admin))
+      )
+    ).some(Boolean);
+    if (!isBuyer && !isProducer) {
+      return res.status(403).json({ error: 'Seuls les acteurs de la commande peuvent signaler un incident.' });
+    }
+
+    if (commande.statut_commande === 'Clôturée' || commande.statut_commande === 'Livrée & Payée') {
+      return res.status(400).json({ error: 'Impossible de signaler un incident sur une commande déjà clôturée.' });
+    }
+
+    const updatedCommande = await prisma.commande.update({
+      where: { id_commande: commandeId },
+      data: { statut_commande: 'En litige' }
+    });
+
+    await prisma.transaction.upsert({
+      where: { id_commande: commandeId },
+      create: {
+        id_commande: commandeId,
+        mode_paiement: 'Hors-ligne',
+        montant_declare: commande.montant_total,
+        devise: commande.devise,
+        statut_confirmation: 'En litige'
+      },
+      update: {
+        statut_confirmation: 'En litige'
+      }
+    });
+
+    const reporter = await prisma.utilisateur.findUnique({
+      where: { id_utilisateur: userId },
+      select: { prenom: true, nom: true }
+    });
+    const reporterName = reporter ? `${reporter.prenom} ${reporter.nom}` : 'Un partenaire';
+    const lotLabel = commande.compositions[0]?.lot?.variete || 'la commande';
+    const link = `/?commande=${commandeId}`;
+    const transporterId = commande.trajet?.vehicule?.id_utilisateur;
+    const targets = Array.from(
+      new Set([...producerIds, commande.id_utilisateur, ...(transporterId ? [transporterId] : [])])
+    );
+
+    const preview = motif.length > 160 ? `${motif.slice(0, 160)}…` : motif;
+    await Promise.all(
+      targets.map((targetId) =>
+        createAndPushNotification({
+          id_utilisateur: targetId,
+          titre: 'Incident signalé sur une livraison',
+          message: `${reporterName} a signalé un incident sur ${lotLabel} : « ${preview} »`,
+          type: 'COMMANDE_INCIDENT',
+          lien_redirection: link,
+          wsPayload: { id_commande: commandeId, statut_commande: 'En litige' }
+        })
+      )
+    );
+
+    return res.json({
+      commande: updatedCommande,
+      message: 'Incident enregistré et notifié aux partenaires concernés.'
+    });
+  } catch (error) {
+    console.error('Report incident error:', error);
+    return res.status(500).json({ error: 'Erreur lors du signalement de l\'incident.' });
+  }
+});
+
 // ============================================================================
-// ÉVALUATIONS UTILISATEURS (OP-17 : Notation 1-5 étoiles post-transaction)
+// ÉVALUATIONS UTILISATEURS (OP-17 / RS-08.3 : Notation triangulaire 1-5 étoiles)
 // ============================================================================
 
 // POST /api/evaluations/utilisateur — Soumettre une note sur un utilisateur
@@ -961,6 +1552,37 @@ app.post('/api/evaluations/utilisateur', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: 'Vous ne pouvez pas vous noter vous-même.' });
     }
 
+    // ROG-06: Verify closed order participation & prevent duplicate rating per (author, target, order)
+    if (id_commande) {
+      const commande = await prisma.commande.findUnique({
+        where: { id_commande },
+        include: {
+          compositions: { include: { lot: { select: { id_utilisateur: true, variete: true } } } },
+          trajet: { include: { vehicule: { select: { id_utilisateur: true } } } }
+        }
+      });
+      if (!commande) {
+        return res.status(404).json({ error: 'Commande introuvable.' });
+      }
+      if (commande.statut_commande !== 'Clôturée' && commande.statut_commande !== 'Livrée & Payée') {
+        return res.status(400).json({ error: 'La commande doit être clôturée avant de pouvoir noter un partenaire.' });
+      }
+      const participants = new Set<string>([
+        commande.id_utilisateur,
+        ...commande.compositions.map((c) => c.lot.id_utilisateur),
+        ...(commande.trajet?.vehicule?.id_utilisateur ? [commande.trajet.vehicule.id_utilisateur] : [])
+      ]);
+      if (!participants.has(userId) || !participants.has(id_cible)) {
+        return res.status(403).json({ error: 'Seuls les participants de cette commande peuvent se noter mutuellement (ROG-06).' });
+      }
+      const existingEval = await prisma.evaluationUtilisateur.findFirst({
+        where: { id_auteur: userId, id_cible, id_commande }
+      });
+      if (existingEval) {
+        return res.status(409).json({ error: 'Vous avez déjà noté ce partenaire pour cette commande.' });
+      }
+    }
+
     // Sanitize comment (max 500 chars)
     const safeComment = commentaire ? String(commentaire).trim().substring(0, 500) : null;
 
@@ -972,6 +1594,20 @@ app.post('/api/evaluations/utilisateur', authenticateToken, async (req, res) => 
         note: noteInt,
         commentaire: safeComment
       }
+    });
+
+    const author = await prisma.utilisateur.findUnique({
+      where: { id_utilisateur: userId },
+      select: { prenom: true, nom: true }
+    });
+    const authorName = author ? `${author.prenom} ${author.nom}` : 'Un partenaire';
+    await createAndPushNotification({
+      id_utilisateur: id_cible,
+      titre: 'Nouvelle évaluation reçue',
+      message: `${authorName} vous a attribué ${noteInt}/5 étoile(s)${safeComment ? ` : « ${safeComment.slice(0, 80)} »` : '.'}`,
+      type: 'EVALUATION_NEW',
+      lien_redirection: id_commande ? `/?commande=${id_commande}` : '/',
+      wsPayload: { id_commande: id_commande || null, note: noteInt }
     });
 
     return res.status(201).json(evaluation);
@@ -1282,7 +1918,7 @@ app.get('/api/articles/:id', async (req, res) => {
     if (!article) {
       return res.status(404).json({ error: 'Article introuvable.' });
     }
-    
+
     // Only return if published, unless we want to allow drafts to be previewed. 
     // To be safe and public, ensure it's published.
     if (article.statut_article !== 'Publié') {
@@ -1689,6 +2325,9 @@ wss.on('connection', (ws: WebSocket) => {
 // Mount AgriNetwork B2B Networking Routes (ULT-06)
 registerNetworkRoutes(app, { prisma, authenticateToken, notifyUser });
 
+// Mount Cooperative Governance Routes (ULT-07 — ROG-15, ROG-16)
+registerCooperativeRoutes(app, { prisma, authenticateToken, notifyUser });
+
 // ============================================================================
 // DATABASE AUTO-SEEDER
 // ============================================================================
@@ -1816,8 +2455,33 @@ app.delete('/api/vehicules/:id', authenticateToken, async (req: any, res: any) =
 });
 
 // ============================================================================
-// TRAJETS TRANSPORT — OP-09 / OP-10 (Logistique Détaillant ↔ Transporteur)
+// TRAJETS TRANSPORT — OP-09 / OP-10 (Logistique Producteur ↔ Acheteur ↔ Transporteur)
 // ============================================================================
+
+async function createAndPushNotification(params: {
+  id_utilisateur: string;
+  titre: string;
+  message: string;
+  type: string;
+  lien_redirection: string;
+  wsPayload?: Record<string, unknown>;
+}) {
+  const notif = await prisma.notification.create({
+    data: {
+      id_utilisateur: params.id_utilisateur,
+      titre: params.titre.substring(0, 100),
+      message: params.message,
+      type: params.type.substring(0, 50),
+      lien_redirection: params.lien_redirection.substring(0, 255)
+    }
+  });
+  notifyUser(params.id_utilisateur, {
+    type: params.type,
+    ...(params.wsPayload || {}),
+    notification: notif
+  });
+  return notif;
+}
 
 // POST /api/trajets — Créer une demande de transport pour une commande (Acheteur uniquement)
 app.post('/api/trajets', authenticateToken, async (req: any, res: any) => {
@@ -1844,7 +2508,15 @@ app.post('/api/trajets', authenticateToken, async (req: any, res: any) => {
     // Verify commande exists and user is the buyer (ROG-10 ownership)
     const commande = await prisma.commande.findUnique({
       where: { id_commande },
-      include: { trajet: true }
+      include: {
+        trajet: true,
+        acheteur: { select: { prenom: true, nom: true } },
+        compositions: {
+          include: {
+            lot: { select: { id_utilisateur: true, variete: true } }
+          }
+        }
+      }
     });
 
     if (!commande) return res.status(404).json({ error: 'Commande introuvable.' });
@@ -1867,6 +2539,56 @@ app.post('/api/trajets', authenticateToken, async (req: any, res: any) => {
         statut_transport: "En attente d'offre"
       }
     });
+
+    // Persistent clickable notifications + real-time WS to producers, buyer, and transporters
+    const lotLabel = commande.compositions[0]?.lot?.variete || 'votre lot';
+    const buyerName = commande.acheteur ? `${commande.acheteur.prenom} ${commande.acheteur.nom}` : "L'acheteur";
+    const link = `/?trajet=${trajet.id_trajet}`;
+    const producerIds = Array.from(new Set(commande.compositions.map((c) => c.lot.id_utilisateur)));
+
+    await Promise.all([
+      ...producerIds.map((producerId) =>
+        createAndPushNotification({
+          id_utilisateur: producerId,
+          titre: 'Offre de transport lancée',
+          message: `${buyerName} a publié une demande de transport pour ${lotLabel} (${trajet.lieu_chargement} → ${trajet.lieu_livraison}).`,
+          type: 'TRANSPORT_NEW',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajet.id_trajet, id_commande }
+        })
+      ),
+      createAndPushNotification({
+        id_utilisateur: userId,
+        titre: 'Offre de transport publiée',
+        message: `Votre demande de transport pour ${lotLabel} (${trajet.lieu_chargement} → ${trajet.lieu_livraison}) est ouverte aux transporteurs.`,
+        type: 'TRANSPORT_NEW',
+        lien_redirection: link,
+        wsPayload: { id_trajet: trajet.id_trajet, id_commande }
+      })
+    ]);
+
+    const transporters = await prisma.utilisateur.findMany({
+      where: {
+        type_acteur: 'Transporteur',
+        id_utilisateur: { notIn: [userId, ...producerIds] }
+      },
+      select: { id_utilisateur: true },
+      take: 50
+    });
+    if (transporters.length > 0) {
+      await Promise.all(
+        transporters.map((tr) =>
+          createAndPushNotification({
+            id_utilisateur: tr.id_utilisateur,
+            titre: 'Nouvelle demande de transport',
+            message: `Trajet disponible pour ${lotLabel} : ${trajet.lieu_chargement} → ${trajet.lieu_livraison}.`,
+            type: 'TRANSPORT_NEW',
+            lien_redirection: link,
+            wsPayload: { id_trajet: trajet.id_trajet, id_commande }
+          })
+        )
+      );
+    }
 
     return res.status(201).json(trajet);
   } catch (error) {
@@ -1932,7 +2654,18 @@ app.post('/api/trajets/:id/candidatures', authenticateToken, async (req: any, re
 
     // Check trajet exists and is open
     const trajet = await prisma.trajetTransport.findUnique({
-      where: { id_trajet: trajetId }
+      where: { id_trajet: trajetId },
+      include: {
+        commande: {
+          include: {
+            compositions: {
+              include: {
+                lot: { select: { id_utilisateur: true, variete: true } }
+              }
+            }
+          }
+        }
+      }
     });
 
     if (!trajet) return res.status(404).json({ error: 'Trajet introuvable.' });
@@ -1958,12 +2691,13 @@ app.post('/api/trajets/:id/candidatures', authenticateToken, async (req: any, re
       return res.status(409).json({ error: 'Vous avez déjà soumis une candidature avec ce véhicule pour ce trajet.' });
     }
 
+    const candidatureDevise = typeof devise === 'string' ? devise.trim().substring(0, 5) : 'FCFA';
     const candidature = await prisma.candidatureTransport.create({
       data: {
         id_trajet: trajetId,
         id_vehicule,
         tarif_propose: tarif,
-        devise: typeof devise === 'string' ? devise.trim().substring(0, 5) : 'FCFA',
+        devise: candidatureDevise,
         statut_candidature: 'En attente'
       },
       include: {
@@ -1975,6 +2709,54 @@ app.post('/api/trajets/:id/candidatures', authenticateToken, async (req: any, re
       }
     });
 
+    // Notify BOTH sides (Producers, Buyer, AND Transporter) with clickable link to the transport offer
+    const transporterName = candidature.vehicule.proprietaire
+      ? `${candidature.vehicule.proprietaire.prenom} ${candidature.vehicule.proprietaire.nom}`
+      : 'Un transporteur';
+    const lotLabel = trajet.commande.compositions[0]?.lot?.variete || 'votre commande';
+    const routeLabel = `${trajet.lieu_chargement} → ${trajet.lieu_livraison}`;
+    const link = `/?trajet=${trajetId}`;
+    const producerIds = Array.from(new Set(trajet.commande.compositions.map((c) => c.lot.id_utilisateur)));
+
+    const notifTasks: Promise<any>[] = [];
+    for (const producerId of producerIds) {
+      if (producerId === userId) continue;
+      notifTasks.push(
+        createAndPushNotification({
+          id_utilisateur: producerId,
+          titre: 'Nouvelle offre de transporteur',
+          message: `${transporterName} (${vehicule.type_vehicule}) propose ${tarif.toLocaleString()} ${candidatureDevise} pour ${lotLabel} (${routeLabel}).`,
+          type: 'TRANSPORT_CANDIDATURE',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajetId, id_vehicule }
+        })
+      );
+    }
+    if (trajet.commande.id_utilisateur !== userId && !producerIds.includes(trajet.commande.id_utilisateur)) {
+      notifTasks.push(
+        createAndPushNotification({
+          id_utilisateur: trajet.commande.id_utilisateur,
+          titre: 'Nouvelle candidature transport',
+          message: `${transporterName} (${vehicule.type_vehicule}) propose ${tarif.toLocaleString()} ${candidatureDevise} pour ${lotLabel} (${routeLabel}).`,
+          type: 'TRANSPORT_CANDIDATURE',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajetId, id_vehicule }
+        })
+      );
+    }
+    // Confirmation notification to the transporter side as well (both sides notified with offer link)
+    notifTasks.push(
+      createAndPushNotification({
+        id_utilisateur: userId,
+        titre: 'Candidature transport envoyée',
+        message: `Votre offre de ${tarif.toLocaleString()} ${candidatureDevise} pour ${lotLabel} (${routeLabel}) a été transmise au producteur et à l'acheteur.`,
+        type: 'TRANSPORT_CANDIDATURE',
+        lien_redirection: link,
+        wsPayload: { id_trajet: trajetId, id_vehicule }
+      })
+    );
+    await Promise.all(notifTasks);
+
     return res.status(201).json(candidature);
   } catch (error) {
     console.error('Create candidature error:', error);
@@ -1982,11 +2764,30 @@ app.post('/api/trajets/:id/candidatures', authenticateToken, async (req: any, re
   }
 });
 
-// GET /api/trajets/:id/candidatures — Voir les candidatures d'un trajet (pour le Détaillant)
+// GET /api/trajets/:id/candidatures — Voir les candidatures d'un trajet (Acheteur ou Producteur concerné)
 app.get('/api/trajets/:id/candidatures', authenticateToken, async (req: any, res: any) => {
   try {
     const trajetId = req.params.id;
     if (!UUID_REGEX_GLOBAL.test(trajetId)) return res.status(400).json({ error: 'ID trajet invalide.' });
+    const userId = req.user.id_utilisateur;
+
+    const trajet = await prisma.trajetTransport.findUnique({
+      where: { id_trajet: trajetId },
+      include: {
+        commande: {
+          include: {
+            compositions: { include: { lot: { select: { id_utilisateur: true } } } }
+          }
+        }
+      }
+    });
+    if (!trajet) return res.status(404).json({ error: 'Trajet introuvable.' });
+
+    const isBuyer = trajet.commande.id_utilisateur === userId;
+    const isProducer = trajet.commande.compositions.some((c) => c.lot.id_utilisateur === userId);
+    if (!isBuyer && !isProducer && req.user.is_admin !== true) {
+      return res.status(403).json({ error: 'Accès non autorisé aux candidatures de ce trajet.' });
+    }
 
     const candidatures = await prisma.candidatureTransport.findMany({
       where: { id_trajet: trajetId },
@@ -2020,10 +2821,29 @@ app.put('/api/trajets/:id/assign', authenticateToken, async (req: any, res: any)
       return res.status(400).json({ error: 'ID véhicule invalide.' });
     }
 
-    // Fetch trajet with commande for ownership check
+    // Fetch trajet with commande, producers, and candidatures for ownership check & notifications
     const trajet = await prisma.trajetTransport.findUnique({
       where: { id_trajet: trajetId },
-      include: { commande: true }
+      include: {
+        commande: {
+          include: {
+            compositions: {
+              include: {
+                lot: { select: { id_utilisateur: true, variete: true } }
+              }
+            }
+          }
+        },
+        candidatures: {
+          include: {
+            vehicule: {
+              include: {
+                proprietaire: { select: { id_utilisateur: true, prenom: true, nom: true } }
+              }
+            }
+          }
+        }
+      }
     });
 
     if (!trajet) return res.status(404).json({ error: 'Trajet introuvable.' });
@@ -2038,10 +2858,7 @@ app.put('/api/trajets/:id/assign', authenticateToken, async (req: any, res: any)
     }
 
     // Find the candidature for the chosen vehicle
-    const candidature = await prisma.candidatureTransport.findUnique({
-      where: { id_trajet_id_vehicule: { id_trajet: trajetId, id_vehicule } }
-    });
-
+    const candidature = trajet.candidatures.find((c) => c.id_vehicule === id_vehicule);
     if (!candidature) {
       return res.status(404).json({ error: 'Aucune candidature trouvée pour ce véhicule.' });
     }
@@ -2082,6 +2899,75 @@ app.put('/api/trajets/:id/assign', authenticateToken, async (req: any, res: any)
 
       return updatedTrajet;
     });
+
+    // Notify ALL sides (Assigned Transporter, Producers, Buyer, and Refused Transporters) with clickable offer link
+    const assignedTransporterId = candidature.vehicule.id_utilisateur;
+    const transporterName = candidature.vehicule.proprietaire
+      ? `${candidature.vehicule.proprietaire.prenom} ${candidature.vehicule.proprietaire.nom}`
+      : 'Un transporteur';
+    const lotLabel = trajet.commande.compositions[0]?.lot?.variete || 'la commande';
+    const routeLabel = `${trajet.lieu_chargement} → ${trajet.lieu_livraison}`;
+    const link = `/?trajet=${trajetId}`;
+    const producerIds = Array.from(new Set(trajet.commande.compositions.map((c) => c.lot.id_utilisateur)));
+
+    const assignNotifs: Promise<any>[] = [
+      createAndPushNotification({
+        id_utilisateur: assignedTransporterId,
+        titre: 'Mission de transport confirmée',
+        message: `Votre offre (${Number(candidature.tarif_propose).toLocaleString()} ${candidature.devise}) pour ${lotLabel} (${routeLabel}) a été retenue !`,
+        type: 'TRANSPORT_ASSIGNED',
+        lien_redirection: link,
+        wsPayload: { id_trajet: trajetId, statut_transport: 'Affecté' }
+      }),
+      ...producerIds
+        .filter((pid) => pid !== assignedTransporterId)
+        .map((pid) =>
+          createAndPushNotification({
+            id_utilisateur: pid,
+            titre: 'Transporteur affecté à votre lot',
+            message: `${transporterName} (${candidature.vehicule.type_vehicule} — ${candidature.vehicule.immatriculation}) assurera le transport de ${lotLabel} (${routeLabel}).`,
+            type: 'TRANSPORT_ASSIGNED',
+            lien_redirection: link,
+            wsPayload: { id_trajet: trajetId, statut_transport: 'Affecté' }
+          })
+        )
+    ];
+
+    if (!producerIds.includes(userId) && userId !== assignedTransporterId) {
+      assignNotifs.push(
+        createAndPushNotification({
+          id_utilisateur: userId,
+          titre: 'Transporteur affecté',
+          message: `${transporterName} (${candidature.vehicule.type_vehicule}) a été affecté au trajet ${routeLabel} pour ${lotLabel}.`,
+          type: 'TRANSPORT_ASSIGNED',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajetId, statut_transport: 'Affecté' }
+        })
+      );
+    }
+
+    const refusedTransporterIds = Array.from(
+      new Set(
+        trajet.candidatures
+          .filter((c) => c.id_vehicule !== id_vehicule && c.statut_candidature === 'En attente')
+          .map((c) => c.vehicule.id_utilisateur)
+          .filter((tid) => tid !== assignedTransporterId)
+      )
+    );
+    for (const refusedId of refusedTransporterIds) {
+      assignNotifs.push(
+        createAndPushNotification({
+          id_utilisateur: refusedId,
+          titre: 'Candidature transport non retenue',
+          message: `Un autre transporteur a été sélectionné pour le trajet ${routeLabel} (${lotLabel}).`,
+          type: 'TRANSPORT_ASSIGNED',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajetId, statut_transport: 'Affecté' }
+        })
+      );
+    }
+
+    await Promise.all(assignNotifs);
 
     return res.json({ trajet: result, message: 'Transporteur affecté avec succès.' });
   } catch (error) {
@@ -2143,14 +3029,22 @@ app.get('/api/trajets/mes-courses', authenticateToken, async (req: any, res: any
       },
       include: {
         vehicule: true,
+        candidatures: {
+          where: { statut_candidature: 'Acceptée' },
+          select: { date_soumission: true },
+          take: 1
+        },
         commande: {
           include: {
-            acheteur: { select: { nom: true, prenom: true, telephone: true, localite: true, type_acteur: true } },
+            evaluations: {
+              select: { id_auteur: true, id_cible: true, note: true }
+            },
+            acheteur: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true, type_acteur: true } },
             compositions: {
               include: {
                 lot: {
                   include: {
-                    proprietaire: { select: { nom: true, prenom: true, telephone: true, localite: true } },
+                    proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } },
                     photos: { take: 1, select: { chemin_url: true } }
                   }
                 }
@@ -2158,11 +3052,24 @@ app.get('/api/trajets/mes-courses', authenticateToken, async (req: any, res: any
             }
           }
         }
-      },
-      orderBy: { date_depart_prevue: 'desc' }
+      }
     });
 
-    return res.json(trajets);
+    // Tri par ordre d'arrivée (le plus récent en tête de liste)
+    const getArrivalTs = (t: any) => {
+      const candTs = t.candidatures?.[0]?.date_soumission ? new Date(t.candidatures[0].date_soumission).getTime() : 0;
+      const cmdTs = t.commande?.date_creation ? new Date(t.commande.date_creation).getTime() : 0;
+      return Math.max(candTs, cmdTs);
+    };
+
+    const sortedTrajets = trajets
+      .map((t) => ({
+        ...t,
+        date_arrivee: t.candidatures?.[0]?.date_soumission || t.commande?.date_creation || t.date_depart_prevue
+      }))
+      .sort((a, b) => getArrivalTs(b) - getArrivalTs(a));
+
+    return res.json(sortedTrajets);
   } catch (error) {
     console.error('Fetch mes courses error:', error);
     return res.status(500).json({ error: 'Erreur lors de la récupération de vos courses.' });
@@ -2173,12 +3080,30 @@ app.get('/api/trajets/mes-courses', authenticateToken, async (req: any, res: any
 app.put('/api/trajets/:id/livraison', authenticateToken, async (req: any, res: any) => {
   try {
     const trajetId = req.params.id;
+    if (!UUID_REGEX_GLOBAL.test(trajetId)) {
+      return res.status(400).json({ error: 'ID trajet invalide.' });
+    }
     const userId = req.user.id_utilisateur;
 
     // Vérifier que le trajet appartient à un véhicule de ce transporteur
     const trajet = await prisma.trajetTransport.findUnique({
       where: { id_trajet: trajetId },
-      include: { vehicule: true }
+      include: {
+        vehicule: {
+          include: {
+            proprietaire: { select: { prenom: true, nom: true } }
+          }
+        },
+        commande: {
+          include: {
+            compositions: {
+              include: {
+                lot: { select: { id_utilisateur: true, variete: true } }
+              }
+            }
+          }
+        }
+      }
     });
 
     if (!trajet) {
@@ -2210,10 +3135,137 @@ app.put('/api/trajets/:id/livraison', authenticateToken, async (req: any, res: a
       });
     }
 
+    // Notify BOTH sides (Producers, Buyer, AND Transporter) with clickable link to the transport offer
+    const transporterName = trajet.vehicule?.proprietaire
+      ? `${trajet.vehicule.proprietaire.prenom} ${trajet.vehicule.proprietaire.nom}`
+      : 'Le transporteur';
+    const lotLabel = trajet.commande.compositions[0]?.lot?.variete || 'votre lot';
+    const routeLabel = `${trajet.lieu_chargement} → ${trajet.lieu_livraison}`;
+    const link = `/?trajet=${trajetId}`;
+    const producerIds = Array.from(new Set(trajet.commande.compositions.map((c) => c.lot.id_utilisateur)));
+
+    const deliveryNotifs: Promise<any>[] = [
+      ...producerIds
+        .filter((pid) => pid !== userId)
+        .map((pid) =>
+          createAndPushNotification({
+            id_utilisateur: pid,
+            titre: 'Livraison confirmée par le transporteur',
+            message: `${transporterName} a confirmé la livraison de ${lotLabel} (${routeLabel}).`,
+            type: 'TRANSPORT_DELIVERED',
+            lien_redirection: link,
+            wsPayload: { id_trajet: trajetId, statut_transport: 'Livré' }
+          })
+        ),
+      createAndPushNotification({
+        id_utilisateur: userId,
+        titre: 'Livraison enregistrée',
+        message: `La livraison de ${lotLabel} (${routeLabel}) a été confirmée. Votre véhicule est de nouveau disponible.`,
+        type: 'TRANSPORT_DELIVERED',
+        lien_redirection: link,
+        wsPayload: { id_trajet: trajetId, statut_transport: 'Livré' }
+      })
+    ];
+
+    if (trajet.commande.id_utilisateur !== userId && !producerIds.includes(trajet.commande.id_utilisateur)) {
+      deliveryNotifs.push(
+        createAndPushNotification({
+          id_utilisateur: trajet.commande.id_utilisateur,
+          titre: 'Commande livrée par le transporteur',
+          message: `${transporterName} a marqué la livraison de ${lotLabel} (${routeLabel}) comme effectuée.`,
+          type: 'TRANSPORT_DELIVERED',
+          lien_redirection: link,
+          wsPayload: { id_trajet: trajetId, statut_transport: 'Livré' }
+        })
+      );
+    }
+
+    await Promise.all(deliveryNotifs);
+
     return res.json({ message: 'Livraison confirmée avec succès. Véhicule libéré.' });
   } catch (error) {
     console.error('Confirm livraison error:', error);
     return res.status(500).json({ error: 'Erreur lors de la confirmation de la livraison.' });
+  }
+});
+
+// GET /api/trajets/:id — Consulter le détail d'une offre de transport (Participant autorisé uniquement)
+app.get('/api/trajets/:id', authenticateToken, async (req: any, res: any) => {
+  try {
+    const trajetId = String(req.params.id);
+    if (!UUID_REGEX_GLOBAL.test(trajetId)) {
+      return res.status(400).json({ error: 'ID trajet invalide.' });
+    }
+    const userId = req.user.id_utilisateur;
+    const userRole = req.user.type_acteur;
+
+    const trajet = await prisma.trajetTransport.findUnique({
+      where: { id_trajet: trajetId },
+      include: {
+        vehicule: {
+          include: {
+            proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
+          }
+        },
+        commande: {
+          include: {
+            acheteur: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true, type_acteur: true } },
+            compositions: {
+              include: {
+                lot: {
+                  include: {
+                    proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } },
+                    photos: { take: 1, select: { chemin_url: true } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        candidatures: {
+          include: {
+            vehicule: {
+              include: {
+                proprietaire: { select: { id_utilisateur: true, nom: true, prenom: true, telephone: true, localite: true } }
+              }
+            }
+          },
+          orderBy: { date_soumission: 'asc' }
+        }
+      }
+    });
+
+    if (!trajet) return res.status(404).json({ error: 'Offre de transport introuvable.' });
+
+    const isBuyer = trajet.commande.id_utilisateur === userId;
+    const isProducer = trajet.commande.compositions.some((c) => c.lot.id_utilisateur === userId);
+    const isAssignedTransporter = trajet.vehicule?.id_utilisateur === userId;
+    const hasApplied = trajet.candidatures.some((c) => c.vehicule.id_utilisateur === userId);
+    const isOpenForTransporter = userRole === 'Transporteur' && trajet.statut_transport === "En attente d'offre";
+
+    if (!isBuyer && !isProducer && !isAssignedTransporter && !hasApplied && !isOpenForTransporter && req.user.is_admin !== true) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette offre de transport.' });
+    }
+
+    // Mark unread notifications for this transport offer as read for the viewing user
+    await prisma.notification.updateMany({
+      where: { id_utilisateur: userId, lien_redirection: `/?trajet=${trajetId}`, lue: false },
+      data: { lue: true }
+    });
+
+    // Privacy: transporters only see their own candidatures (buyers/producers/admins see all candidatures)
+    const responseTrajet =
+      isBuyer || isProducer || req.user.is_admin === true
+        ? trajet
+        : {
+          ...trajet,
+          candidatures: trajet.candidatures.filter((c) => c.vehicule.id_utilisateur === userId)
+        };
+
+    return res.json(responseTrajet);
+  } catch (error) {
+    console.error('Fetch trajet detail error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la récupération de l\'offre de transport.' });
   }
 });
 

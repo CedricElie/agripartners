@@ -1,925 +1,1589 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import UserProfileModal from '../shared/UserProfileModal';
-import GlobalSearchBar from '../shared/GlobalSearchBar';
-import LotDetailsModal from '../shared/LotDetailsModal';
 import NetworkNavAlerts from '../shared/NetworkNavAlerts';
+
+// ============================================================================
+// COOPERATIVE GOVERNANCE CONSOLE (REAL POSTGRESQL CRUD — ZERO MOCKS / ZERO PAYMENT)
+// - Create cooperatives by picking existing platform users (ROG-15)
+// - Consent-based invitations & join requests + role management
+// - Maker-checker approval queue for cooperative lots, volume apports, & activities (ROG-16)
+// ============================================================================
 
 interface CooperativeIndexProps {
   user: any;
   onLogout: () => void;
   lots: any[];
   onRefresh: () => void;
+  onBack?: () => void;
 }
 
-const CooperativeIndex: React.FC<CooperativeIndexProps> = ({ user, onLogout, lots, onRefresh }) => {
-  const [searchResultLot, setSearchResultLot] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState('production');
-  const [notification, setNotification] = useState<{ msg: string; ok: boolean } | null>(null);
+type CoopTab = 'lots' | 'members' | 'apports' | 'activities';
 
-  // Formulaire Lot
-  const [variete, setVariete] = useState('');
-  const [quantite, setQuantite] = useState('');
-  const [unite, setUnite] = useState('Tonne');
-  const [prix, setPrix] = useState('');
-  const [devise, setDevise] = useState('FCFA');
-  const [description, setDescription] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [venteAuDetail, setVenteAuDetail] = useState(false);
+const ACTIVITY_LABELS: Record<string, string> = {
+  Annonce: 'Annonce',
+  Transport_Groupe: 'Transport Groupé',
+  Besoin_Intrants: 'Besoin Intrants',
+  Reunion: 'Réunion',
+};
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
+const CooperativeIndex: React.FC<CooperativeIndexProps> = ({ user, onLogout, lots, onRefresh, onBack }) => {
+  const [banner, setBanner] = useState<{ text: string; ok: boolean } | null>(null);
 
-  // --- NEGOTIATION (Bids) STATES ---
-  const [selectedBid, setSelectedBid] = useState<any>(null);
-  const [chatMessages, setChatMessages] = useState<any[]>([]);
-  const [newChatMessage, setNewChatMessage] = useState('');
+  // Cooperatives lists
+  const [myMemberships, setMyMemberships] = useState<any[]>([]);
+  const [myInvitations, setMyInvitations] = useState<any[]>([]);
+  const [allCoops, setAllCoops] = useState<any[]>([]);
+  const [coopSearch, setCoopSearch] = useState('');
 
-  // --- COMMANDES STATES ---
-  const [commandesVendeur, setCommandesVendeur] = useState<any[]>([]);
+  // Selected cooperative detail
+  const [selectedCoopId, setSelectedCoopId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<CoopTab>('lots');
 
-  // --- TRANSPORT STATES ---
-  const [transportCmd, setTransportCmd] = useState<any | null>(null);
-  const [transportLieu, setTransportLieu] = useState({ chargement: '', livraison: '' });
-  const [transportDate, setTransportDate] = useState('');
-  const [candidaturesTrajet, setCandidaturesTrajet] = useState<any[]>([]);
-  const [candidaturesTrajetId, setCandidaturesTrajetId] = useState('');
+  // Create cooperative form (picking existing platform users)
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newLocation, setNewLocation] = useState(user?.localite || '');
+  const [newFiliere, setNewFiliere] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [existingUsers, setExistingUsers] = useState<any[]>([]);
+  const [selectedInitialUsers, setSelectedInitialUsers] = useState<any[]>([]);
 
-  // ============================================================================
-  // METHODS
-  // ============================================================================
+  // Invite additional existing user into selected cooperative (autocomplete only)
+  const [inviteUserQuery, setInviteUserQuery] = useState('');
+  const [inviteUserResults, setInviteUserResults] = useState<any[]>([]);
+  const [selectedInviteUser, setSelectedInviteUser] = useState<any | null>(null);
+  const [inviteRole, setInviteRole] = useState<'Membre' | 'Gestionnaire' | 'Admin'>('Membre');
 
-  const fetchCommandes = () => {
+  // Submit lot under cooperative (modal matching Producteur publishLotModal)
+  const [lotVariete, setLotVariete] = useState('');
+  const [lotDateRecolte, setLotDateRecolte] = useState('');
+  const [lotQuantite, setLotQuantite] = useState('');
+  const [lotUnite, setLotUnite] = useState('Kg');
+  const [lotType, setLotType] = useState<'Agricole' | 'Gros' | 'Détail'>('Agricole');
+  const [lotPrix, setLotPrix] = useState('');
+  const [lotDevise, setLotDevise] = useState<'FCFA' | 'EUR' | 'USD'>('FCFA');
+  const [lotDesc, setLotDesc] = useState('');
+  const [lotPhotos, setLotPhotos] = useState<string[]>([]);
+  const [lotVenteDetail, setLotVenteDetail] = useState(false);
+  const [submittingLot, setSubmittingLot] = useState(false);
+
+  // Reject reason inline drafts
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
+
+  // Declare volume contribution (apport_membre)
+  const [apportLotId, setApportLotId] = useState('');
+  const [apportQty, setApportQty] = useState('');
+  const [apportUnit, setApportUnit] = useState('Kg');
+  const [apportNotes, setApportNotes] = useState('');
+
+  // Propose cooperative activity
+  const [actType, setActType] = useState<'Annonce' | 'Transport_Groupe' | 'Besoin_Intrants' | 'Reunion'>('Annonce');
+  const [actTitle, setActTitle] = useState('');
+  const [actDesc, setActDesc] = useState('');
+  const [actDate, setActDate] = useState('');
+
+  // TODO(security): Migrate platform-wide Bearer JWT from localStorage to HttpOnly/Secure/SameSite cookies + CSRF tokens.
+  const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('agp_token');
-    if (!token) return;
-    fetch('/api/commandes/me', {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then(res => res.ok ? res.json() : { en_tant_que_vendeur: [] })
-      .then(data => setCommandesVendeur(data.en_tant_que_vendeur || []))
-      .catch(() => setCommandesVendeur([]));
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
   };
 
-  useEffect(() => {
-    fetchCommandes();
-    const interval = setInterval(fetchCommandes, 15000);
-    return () => clearInterval(interval);
+  const notify = useCallback((text: string, ok = true) => {
+    setBanner({ text, ok });
+    setTimeout(() => {
+      setBanner((prev) => (prev?.text === text ? null : prev));
+    }, 5000);
   }, []);
 
-  const openBidChat = (bid: any) => {
-    setSelectedBid(bid);
-    setChatMessages(bid.messages || []);
-    setNewChatMessage('');
-    const token = localStorage.getItem('agp_token');
-    if (token) {
-      fetch(`/api/bids/${bid.id_bid}/messages`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-        .then(res => res.ok ? res.json() : [])
-        .then(data => setChatMessages(data))
-        .catch(() => {});
-    }
-    const bs = (window as any).bootstrap;
-    const el = document.getElementById('bidChatModal');
-    if (el) new bs.Modal(el).show();
-  };
-
-  const sendChatMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newChatMessage.trim() || !selectedBid) return;
-    const token = localStorage.getItem('agp_token');
-    fetch(`/api/bids/${selectedBid.id_bid}/messages`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({ contenu_texte: newChatMessage })
-    })
-      .then(res => res.ok ? res.json() : null)
-      .then(msg => {
-        if (msg) {
-          setChatMessages(prev => [...prev, msg]);
-          setNewChatMessage('');
-        }
-      })
-      .catch(() => {});
-  };
-
-  const updateBidStatus = (status: string) => {
-    if (!selectedBid) return;
-    if (!confirm(`Confirmez-vous vouloir ${status === 'Accepté' ? 'ACCEPTER' : 'REFUSER'} cette offre ?`)) return;
-    const token = localStorage.getItem('agp_token');
-    fetch(`/api/bids/${selectedBid.id_bid}/status`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({ statut_bid: status })
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur');
-        return data;
-      })
-      .then(() => {
-        showNotif(`✅ Offre ${status.toLowerCase()} !`);
-        onRefresh();
-        fetchCommandes();
-        const bs = (window as any).bootstrap;
-        const el = document.getElementById('bidChatModal');
-        if (el) { const inst = bs.Modal.getInstance(el); if (inst) inst.hide(); }
-      })
-      .catch((err) => showNotif(`❌ ${err.message}`, false));
-  };
-
-  const confirmVendeur = (commandeId: string) => {
-    if (!confirm('Confirmez-vous avoir reçu le paiement et validé la livraison ?')) return;
-    const token = localStorage.getItem('agp_token');
-    fetch(`/api/commandes/${commandeId}/confirm-vendeur`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+  const loadCooperatives = useCallback(async () => {
+    try {
+      const params = new URLSearchParams();
+      if (coopSearch.trim()) params.set('q', coopSearch.trim());
+      const [meRes, allRes] = await Promise.all([
+        fetch('/api/cooperatives/me', { headers: getAuthHeaders() }),
+        fetch(`/api/cooperatives?${params.toString()}`, { headers: getAuthHeaders() }),
+      ]);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        setMyMemberships(me.memberships || []);
+        setMyInvitations(me.invitations || []);
+        setSelectedCoopId((prev) => prev || me.memberships?.[0]?.id_cooperative || null);
       }
-    })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur');
-        return data;
-      })
-      .then(data => {
-        showNotif(`✅ ${data.message || 'Confirmation réussie'}`);
-        fetchCommandes();
-        onRefresh();
-      })
-      .catch(err => showNotif(`❌ ${err.message}`, false));
-  };
+      if (allRes.ok) {
+        setAllCoops(await allRes.json());
+      }
+    } catch {
+      notify('Erreur de chargement des coopératives.', false);
+    }
+  }, [coopSearch, notify]);
 
-  const openTransportModal = (cmd: any) => {
-    const comp = cmd.compositions?.[0];
-    const vendeur = comp?.lot?.proprietaire;
-    setTransportCmd(cmd);
-    setTransportLieu({
-      chargement: vendeur?.localite || user.localite || '',
-      livraison: cmd.acheteur?.localite || ''
-    });
-    setTransportDate('');
-    const bs = (window as any).bootstrap;
-    const el = document.getElementById('transportOfferModal');
-    if (el) new bs.Modal(el).show();
-  };
+  const loadDetail = useCallback(async (coopId: string) => {
+    try {
+      const res = await fetch(`/api/cooperatives/${coopId}`, { headers: getAuthHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      setDetail(data);
+    } catch {
+      // silent
+    }
+  }, []);
 
-  const submitTransportOffer = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!transportCmd) return;
-    const token = localStorage.getItem('agp_token');
-    fetch('/api/trajets', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({
-        id_commande: transportCmd.id_commande,
-        lieu_chargement: transportLieu.chargement,
-        lieu_livraison: transportLieu.livraison,
-        date_depart_prevue: transportDate,
-        devise: transportCmd.devise || 'FCFA'
-      })
-    })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur');
-        return data;
-      })
-      .then(() => {
-        showNotif('🚚 Offre de transport diffusée auprès des transporteurs !');
-        fetchCommandes();
-        const bs = (window as any).bootstrap;
-        const el = document.getElementById('transportOfferModal');
-        if (el) { const inst = bs.Modal.getInstance(el); if (inst) inst.hide(); }
-      })
-      .catch(err => showNotif(`❌ ${err.message}`, false));
-  };
-
-  const openCandidatures = (trajetId: string) => {
-    setCandidaturesTrajetId(trajetId);
-    const token = localStorage.getItem('agp_token');
-    fetch(`/api/trajets/${encodeURIComponent(trajetId)}/candidatures`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then(res => res.ok ? res.json() : [])
-      .then(data => {
-        setCandidaturesTrajet(data);
-        const bs = (window as any).bootstrap;
-        const el = document.getElementById('candidaturesModal');
-        if (el) new bs.Modal(el).show();
-      })
-      .catch(() => setCandidaturesTrajet([]));
-  };
-
-  const assignTransporter = (trajetId: string, vehiculeId: string) => {
-    const token = localStorage.getItem('agp_token');
-    fetch(`/api/trajets/${encodeURIComponent(trajetId)}/assign`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({ id_vehicule: vehiculeId })
-    })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur');
-        return data;
-      })
-      .then(() => {
-        showNotif('✅ Transporteur assigné avec succès !');
-        const bs = (window as any).bootstrap;
-        const el = document.getElementById('candidaturesModal');
-        if (el) { const inst = bs.Modal.getInstance(el); if (inst) inst.hide(); }
-        fetchCommandes();
-      })
-      .catch(err => showNotif(`❌ ${err.message}`, false));
-  };
-
-  // Mocks Data pour UI
-  const mockMembres = [
-    { id: 1, nom: 'Kamga', prenom: 'Paul', localite: 'Foumbot', hectares: 12, statut: 'Actif', cotisation: 'À jour' },
-    { id: 2, nom: 'Ngo', prenom: 'Jeanne', localite: 'Obala', hectares: 5, statut: 'Actif', cotisation: 'En retard' },
-    { id: 3, nom: 'Etoundi', prenom: 'Marc', localite: 'Mbalmayo', hectares: 20, statut: 'Actif', cotisation: 'À jour' },
-    { id: 4, nom: 'Abena', prenom: 'Lucie', localite: 'Bafoussam', hectares: 8, statut: 'En pause', cotisation: 'À jour' }
-  ];
-
-  const mockAppelsOffres = [
-    { id: 1, industriel: 'Chococam (Transformateur)', produit: 'Fèves de Cacao (Grade A)', volume: '500 Tonnes', dateLimite: '2026-06-15', statut: 'Ouvert', prixCible: '1800 FCFA/kg' },
-    { id: 2, industriel: 'Nestlé', produit: 'Café Robusta', volume: '1000 Tonnes', dateLimite: '2026-07-01', statut: 'Ouvert', prixCible: '1200 FCFA/kg' }
-  ];
-
-  const mockContrats = [
-    { id: 1, client: 'Agro-Industries SA', produit: 'Maïs Blanc', volumeAnnuel: '2000 Tonnes', echeance: '2028', statut: 'Actif', paiements: 'Sécurisés (Escrow)' }
-  ];
-
-  const showNotif = (msg: string, ok = true) => {
-    setNotification({ msg, ok });
-    setTimeout(() => setNotification(null), 5000);
-  };
-
-  const getToken = () => localStorage.getItem('agp_token');
-
-  const handlePublish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!variete || !quantite || !prix) {
-      showNotif('Veuillez remplir les champs obligatoires.', false);
+  const searchExistingUsers = useCallback(async (query: string, target: 'create' | 'invite') => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      if (target === 'create') setExistingUsers([]);
+      else setInviteUserResults([]);
       return;
     }
-    
-    setIsSubmitting(true);
-    const token = getToken();
-
     try {
-      const res = await fetch('/api/lots', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          variete,
-          quantite_disponible: parseFloat(quantite),
-          unite_mesure: unite,
-          prix_unitaire: parseFloat(prix),
-          devise,
-          type_lot: 'Agricole',
-          description: description || `Lot groupé de la coopérative ${user.nom}`,
-          vente_au_detail: venteAuDetail,
-          chemin_url: photoUrl
-        })
+      const params = new URLSearchParams({ q: trimmed });
+      const res = await fetch(`/api/cooperatives/users-search?${params.toString()}`, {
+        headers: getAuthHeaders(),
       });
+      if (!res.ok) return;
+      const list = await res.json();
+      if (target === 'create') setExistingUsers(list);
+      else setInviteUserResults(list);
+    } catch {
+      // silent
+    }
+  }, []);
 
+  useEffect(() => {
+    loadCooperatives();
+  }, []);
+
+  useEffect(() => {
+    if (selectedCoopId) {
+      loadDetail(selectedCoopId);
+    } else {
+      setDetail(null);
+    }
+  }, [selectedCoopId, loadDetail]);
+
+  const addInitialMember = (u: any) => {
+    setSelectedInitialUsers((prev) =>
+      prev.some((m) => m.id_utilisateur === u.id_utilisateur) ? prev : [...prev, u]
+    );
+    setUserSearchQuery('');
+    setExistingUsers([]);
+  };
+
+  const removeInitialMember = (uid: string) => {
+    setSelectedInitialUsers((prev) => prev.filter((m) => m.id_utilisateur !== uid));
+  };
+
+  // ==========================================================================
+  // ACTIONS
+  // ==========================================================================
+  const handleCreateCoop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || !newLocation.trim()) return;
+    try {
+      const res = await fetch('/api/cooperatives', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          nom_cooperative: newName.trim(),
+          localisation_siege: newLocation.trim(),
+          filiere_principale: newFiliere.trim() || null,
+          description: newDesc.trim() || null,
+          initial_member_ids: selectedInitialUsers.map((u) => u.id_utilisateur),
+        }),
+      });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erreur lors de la publication');
-
-      showNotif(`✅ Lot de ${quantite} ${unite} de ${variete} publié avec succès ! Les acheteurs sont notifiés.`);
-      setVariete('');
-      setQuantite('');
-      setPrix('');
-      setDescription('');
-      setPhotoUrl('');
-      setVenteAuDetail(false);
-      onRefresh();
-
+      if (!res.ok) throw new Error(data.error || 'Création impossible');
+      notify(
+        selectedInitialUsers.length > 0
+          ? `Coopérative "${data.nom_cooperative}" créée et ${selectedInitialUsers.length} invitation(s) envoyée(s).`
+          : `Coopérative "${data.nom_cooperative}" créée.`
+      );
+      setShowCreateForm(false);
+      setNewName('');
+      setNewFiliere('');
+      setNewDesc('');
+      setSelectedInitialUsers([]);
+      setUserSearchQuery('');
+      setExistingUsers([]);
+      await loadCooperatives();
+      setSelectedCoopId(data.id_cooperative);
     } catch (err: any) {
-      showNotif(`❌ ${err.message}`, false);
-    } finally {
-      setIsSubmitting(false);
+      notify(err.message || 'Erreur lors de la création.', false);
     }
   };
 
-  const simulateDispatch = () => {
-    showNotif('💳 Dispatch Mobile Money initié ! Les fonds seront répartis au prorata des apports des membres.');
+  const handleRespondInvitation = async (coopId: string, action: 'Accepter' | 'Refuser') => {
+    try {
+      const res = await fetch(`/api/cooperatives/${coopId}/membership/respond`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify(action === 'Accepter' ? 'Vous avez rejoint la coopérative.' : 'Invitation refusée.');
+      await loadCooperatives();
+      if (action === 'Accepter') setSelectedCoopId(coopId);
+    } catch (err: any) {
+      notify(err.message || 'Action impossible.', false);
+    }
   };
 
-  // Filtrer les lots de la coopérative
-  const myLots = lots.filter((l: any) => l.id_utilisateur === user.id_utilisateur);
-  const availableLots = lots.filter((l: any) => l.statut_lot !== 'Archivé');
+  const handleRequestJoin = async (coopId: string) => {
+    try {
+      const res = await fetch(`/api/cooperatives/${coopId}/request-join`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify("Demande d'adhésion envoyée à l'administration.");
+      loadCooperatives();
+    } catch (err: any) {
+      notify(err.message || 'Erreur.', false);
+    }
+  };
+
+  const handleInviteMember = async (targetUserId: string) => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/invite`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ id_utilisateur: targetUserId, role_coop: inviteRole }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify("Invitation envoyée à l'utilisateur (consentement requis — ROG-15).");
+      setInviteUserQuery('');
+      setInviteUserResults([]);
+      setSelectedInviteUser(null);
+      loadDetail(selectedCoopId);
+    } catch (err: any) {
+      notify(err.message || 'Invitation impossible.', false);
+    }
+  };
+
+  const handleUpdateMember = async (memberId: string, payload: { role_coop?: string; statut_adhesion?: string }) => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/members/${memberId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify('Membre mis à jour.');
+      loadDetail(selectedCoopId);
+      loadCooperatives();
+    } catch (err: any) {
+      notify(err.message || 'Modification impossible.', false);
+    }
+  };
+
+  const handleRemoveMember = async (memberId: string) => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/members/${memberId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify('Membre retiré.');
+      if (memberId === user.id_utilisateur) {
+        setSelectedCoopId(null);
+      } else {
+        loadDetail(selectedCoopId);
+      }
+      loadCooperatives();
+    } catch (err: any) {
+      notify(err.message || 'Suppression impossible.', false);
+    }
+  };
+
+  const handleLotPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 5);
+    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+    const validFiles = files.filter((f) => allowedTypes.has(f.type) && f.size <= 2 * 1024 * 1024);
+    if (validFiles.length !== files.length) {
+      notify('Seules les images PNG, JPEG ou WebP de moins de 2 Mo sont acceptées.', false);
+    }
+    if (validFiles.length === 0) {
+      setLotPhotos([]);
+      return;
+    }
+    Promise.all(
+      validFiles.map(
+        (file) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Lecture image impossible'));
+            reader.readAsDataURL(file);
+          })
+      )
+    )
+      .then((urls) => setLotPhotos(urls))
+      .catch(() => notify('Impossible de lire les photos sélectionnées.', false));
+  };
+
+  const handleSubmitCoopLot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCoopId || !lotVariete.trim() || !lotQuantite || !lotPrix) return;
+    setSubmittingLot(true);
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/lots`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          variete: lotVariete.trim(),
+          date_recolte: lotDateRecolte || null,
+          quantite_disponible: parseFloat(lotQuantite),
+          unite_mesure: lotUnite.trim() || 'Kg',
+          prix_unitaire: parseFloat(lotPrix),
+          devise: lotDevise,
+          type_lot: lotType,
+          description: lotDesc.trim() || null,
+          vente_au_detail: lotVenteDetail,
+          photos: lotPhotos,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify(
+        data.statut_validation_coop === 'Approuvé'
+          ? 'Lot coopératif approuvé et publié sur la marketplace.'
+          : "Lot soumis à validation de l'administration coopérative (ROG-16)."
+      );
+      setLotVariete('');
+      setLotDateRecolte('');
+      setLotQuantite('');
+      setLotUnite('Kg');
+      setLotType('Agricole');
+      setLotPrix('');
+      setLotDesc('');
+      setLotPhotos([]);
+      setLotVenteDetail(false);
+      const modalEl = document.getElementById('publishCoopLotModal');
+      const bs = (window as any).bootstrap;
+      if (modalEl && bs) {
+        const inst = bs.Modal.getInstance(modalEl);
+        if (inst) inst.hide();
+      }
+      loadDetail(selectedCoopId);
+      onRefresh();
+    } catch (err: any) {
+      notify(err.message || 'Soumission impossible.', false);
+    } finally {
+      setSubmittingLot(false);
+    }
+  };
+
+  const handleValidateLot = async (lotId: string, action: 'Approuver' | 'Rejeter') => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/lots/${lotId}/validate`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          action,
+          motif_rejet: action === 'Rejeter' ? (rejectReasons[lotId] || null) : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify(action === 'Approuver' ? 'Lot approuvé et diffusé sur le marché.' : 'Lot rejeté.');
+      loadDetail(selectedCoopId);
+      loadCooperatives();
+      onRefresh();
+    } catch (err: any) {
+      notify(err.message || 'Validation impossible.', false);
+    }
+  };
+
+  const handleSubmitApport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCoopId || !apportLotId || !apportQty) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/lots/${apportLotId}/apports`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          quantite_apportee: parseFloat(apportQty),
+          unite_mesure: apportUnit.trim() || 'Kg',
+          notes: apportNotes.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify('Apport de volume enregistré.');
+      setApportQty('');
+      setApportNotes('');
+      loadDetail(selectedCoopId);
+    } catch (err: any) {
+      notify(err.message || 'Erreur.', false);
+    }
+  };
+
+  const handleValidateApport = async (apportId: string, action: 'Valider' | 'Rejeter') => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/apports/${apportId}/validate`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error('Erreur');
+      notify(action === 'Valider' ? 'Apport validé.' : 'Apport rejeté.');
+      loadDetail(selectedCoopId);
+    } catch {
+      notify('Action impossible.', false);
+    }
+  };
+
+  const handleSubmitActivity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCoopId || !actTitle.trim() || !actDesc.trim()) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/activities`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          type_activite: actType,
+          titre: actTitle.trim(),
+          description: actDesc.trim(),
+          date_prevue: actDate || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur');
+      notify(
+        data.statut_validation === 'Approuvé'
+          ? 'Activité publiée.'
+          : "Activité soumise à l'approbation de l'administration (ROG-16)."
+      );
+      setActTitle('');
+      setActDesc('');
+      setActDate('');
+      loadDetail(selectedCoopId);
+    } catch (err: any) {
+      notify(err.message || 'Erreur.', false);
+    }
+  };
+
+  const handleValidateActivity = async (activityId: string, action: 'Approuver' | 'Rejeter') => {
+    if (!selectedCoopId) return;
+    try {
+      const res = await fetch(`/api/cooperatives/${selectedCoopId}/activities/${activityId}/validate`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          action,
+          motif_rejet: action === 'Rejeter' ? (rejectReasons[activityId] || null) : null,
+        }),
+      });
+      if (!res.ok) throw new Error('Erreur');
+      notify(action === 'Approuver' ? 'Activité approuvée.' : 'Activité rejetée.');
+      loadDetail(selectedCoopId);
+    } catch {
+      notify('Action impossible.', false);
+    }
+  };
+
+  const isManager = Boolean(detail?.is_manager);
+  const isActiveMember = detail?.mon_adhesion?.statut_adhesion === 'Actif' || user?.is_admin === true;
+  const isProducer = user?.type_acteur === 'Agriculteur' || user?.type_acteur === 'Producteur';
+
+  const pendingLotsCount = (detail?.lots || []).filter((l: any) => l.statut_validation_coop === 'En attente').length;
+  const pendingJoinCount = (detail?.members || []).filter((m: any) => m.statut_adhesion === 'Demande').length;
+  const pendingApportsCount = (detail?.apports || []).filter((a: any) => a.statut_validation === 'En attente').length;
+  const pendingActivitiesCount = (detail?.activities || []).filter((a: any) => a.statut_validation === 'En attente').length;
 
   return (
-    <div className="min-vh-100 bg-light" style={{ fontFamily: "'Inter', sans-serif" }}>
+    <div className="min-vh-100 bg-light">
       {/* NAVBAR */}
-      <nav className="navbar navbar-expand-lg navbar-dark fixed-top shadow-sm" style={{ backgroundColor: '#1b4332' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark fixed-top">
         <div className="container-fluid px-4">
-          <a className="navbar-brand fw-bold d-flex align-items-center" href="#">
-            <i className="bi bi-diagram-3 text-warning fs-3 me-2"></i>
-            AgriPartners - Coopérative Console
-          </a>
-          
-          <div className="mx-auto" style={{ flex: 1, maxWidth: '400px' }}>
-            <GlobalSearchBar 
-              lots={availableLots} 
-              onResultClick={(lot) => setSearchResultLot(lot)} 
-            />
-          </div>
+          {onBack && (
+            <button type="button" className="btn btn-outline-light btn-sm me-3" onClick={onBack}>
+              <i className="bi bi-arrow-left me-1"></i> Tableau de bord
+            </button>
+          )}
+          <span className="navbar-brand fw-semibold d-flex align-items-center mb-0">
+            <i className="bi bi-diagram-3 me-2"></i>
+            AgriPartners — Coopératives
+          </span>
 
           <div className="d-flex align-items-center ms-auto">
-            <a
-              href="/network"
-              className="btn btn-warning text-dark btn-sm fw-bold rounded-pill px-3 me-3 d-flex align-items-center"
-            >
-              <i className="bi bi-people-fill me-1"></i>
-              Réseau B2B
+            <a href="/network" className="btn btn-light btn-sm me-3 d-flex align-items-center">
+              <i className="bi bi-people-fill me-1"></i> Réseau B2B
             </a>
 
             <NetworkNavAlerts />
 
-            <div 
-              className="text-white me-4 d-flex align-items-center"
+            <div
+              className="text-white me-3 d-flex align-items-center"
               style={{ cursor: 'pointer' }}
-              data-bs-toggle="modal" 
+              data-bs-toggle="modal"
               data-bs-target="#userProfileModal"
             >
-              <i className="bi bi-person-circle fs-4 me-2 text-warning"></i>
-              <span className="fw-medium text-decoration-underline-hover">{user.prenom} {user.nom}</span>
-              <span className="badge bg-warning text-dark ms-2 fw-bold">COOP</span>
+              <i className="bi bi-person-circle fs-5 me-2"></i>
+              <span className="fw-medium small">{user.prenom} {user.nom}</span>
             </div>
 
-            <button onClick={onLogout} className="btn btn-outline-light btn-sm fw-bold rounded-pill px-3">
-              <i className="bi bi-box-arrow-right me-1"></i> Quitter
+            <button type="button" onClick={onLogout} className="btn btn-outline-light btn-sm">
+              <i className="bi bi-box-arrow-right me-1"></i> Déconnexion
             </button>
           </div>
         </div>
       </nav>
 
-      {/* ESPACE PRINCIPAL */}
-      <div className="container-fluid px-4" style={{ paddingTop: '90px', paddingBottom: '50px' }}>
-        
-        {notification && (
-          <div
-            className={`alert ${notification.ok ? 'alert-success' : 'alert-danger'} alert-dismissible fade show fw-bold shadow-sm rounded-4 border-0 mb-4`}
-            role="alert"
-          >
-            {notification.msg}
-            <button type="button" className="btn-close" onClick={() => setNotification(null)}></button>
+      {/* MAIN CONTENT */}
+      <div className="container-fluid px-lg-5" style={{ paddingTop: '86px', paddingBottom: '50px', maxWidth: '1400px' }}>
+        {banner && (
+          <div className={`alert ${banner.ok ? 'alert-success' : 'alert-danger'} d-flex justify-content-between align-items-center`}>
+            <span>{banner.text}</span>
+            <button type="button" className="btn-close" onClick={() => setBanner(null)} aria-label="Fermer"></button>
           </div>
         )}
 
-        <div className="row mb-4">
-          <div className="col-12">
-            <h2 className="fw-bold mb-1" style={{ color: '#4c1d95' }}>Console d'Administration Coopérative</h2>
-            <p className="text-muted">Gérez vos membres, vos volumes de production et vos contrats industriels depuis un espace centralisé.</p>
-          </div>
-        </div>
-
-        {/* STATS CARDS */}
-        <div className="row g-4 mb-4">
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100" style={{ background: 'linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)' }}>
-              <div className="card-body p-4 d-flex align-items-center">
-                <div className="bg-white text-purple rounded-circle p-3 me-3 shadow-sm d-flex justify-content-center align-items-center" style={{ width: '60px', height: '60px' }}>
-                  <i className="bi bi-people-fill fs-3" style={{ color: '#7e22ce' }}></i>
-                </div>
-                <div>
-                  <h3 className="fw-bold mb-0 text-dark">{mockMembres.length}</h3>
-                  <div className="text-muted small fw-bold text-uppercase">Membres Actifs</div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100" style={{ background: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)' }}>
-              <div className="card-body p-4 d-flex align-items-center">
-                <div className="bg-white text-success rounded-circle p-3 me-3 shadow-sm d-flex justify-content-center align-items-center" style={{ width: '60px', height: '60px' }}>
-                  <i className="bi bi-box-seam fs-3 text-success"></i>
-                </div>
-                <div>
-                  <h3 className="fw-bold mb-0 text-dark">{myLots.length}</h3>
-                  <div className="text-muted small fw-bold text-uppercase">Lots Publiés</div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100" style={{ background: 'linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%)' }}>
-              <div className="card-body p-4 d-flex align-items-center">
-                <div className="bg-white rounded-circle p-3 me-3 shadow-sm d-flex justify-content-center align-items-center" style={{ width: '60px', height: '60px' }}>
-                  <i className="bi bi-file-earmark-text-fill fs-3 text-warning"></i>
-                </div>
-                <div>
-                  <h3 className="fw-bold mb-0 text-dark">{mockContrats.length}</h3>
-                  <div className="text-muted small fw-bold text-uppercase">Contrats Pluriannuels</div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 h-100" style={{ background: 'linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)' }}>
-              <div className="card-body p-4 d-flex align-items-center">
-                <div className="bg-white rounded-circle p-3 me-3 shadow-sm d-flex justify-content-center align-items-center" style={{ width: '60px', height: '60px' }}>
-                  <i className="bi bi-phone-vibrate-fill fs-3 text-primary"></i>
-                </div>
-                <div>
-                  <h3 className="fw-bold mb-0 text-dark">45.2M</h3>
-                  <div className="text-muted small fw-bold text-uppercase">FCFA Distribués (MoMo)</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* TABS */}
-        <div className="card border-0 shadow-sm rounded-4 mb-4">
-          <div className="card-header bg-white border-bottom-0 pt-3 pb-0 px-4 rounded-top-4">
-            <ul className="nav nav-tabs border-bottom-0">
-              <li className="nav-item">
-                <button 
-                  className={`nav-link fw-bold px-4 py-3 border-0 ${activeTab === 'production' ? 'active text-purple border-bottom border-3 border-purple' : 'text-secondary'}`}
-                  style={{ borderColor: activeTab === 'production' ? '#7e22ce' : 'transparent', color: activeTab === 'production' ? '#7e22ce' : '' }}
-                  onClick={() => setActiveTab('production')}
-                >
-                  <i className="bi bi-tree me-2"></i>Production & Membres
-                </button>
-              </li>
-              <li className="nav-item">
-                <button 
-                  className={`nav-link fw-bold px-4 py-3 border-0 ${activeTab === 'b2b' ? 'active text-purple border-bottom border-3 border-purple' : 'text-secondary'}`}
-                  style={{ borderColor: activeTab === 'b2b' ? '#7e22ce' : 'transparent', color: activeTab === 'b2b' ? '#7e22ce' : '' }}
-                  onClick={() => setActiveTab('b2b')}
-                >
-                  <i className="bi bi-building me-2"></i>Contrats & Appels d'offres B2B
-                </button>
-              </li>
-              <li className="nav-item">
-                <button 
-                  className={`nav-link fw-bold px-4 py-3 border-0 ${activeTab === 'finance' ? 'active text-purple border-bottom border-3 border-purple' : 'text-secondary'}`}
-                  style={{ borderColor: activeTab === 'finance' ? '#7e22ce' : 'transparent', color: activeTab === 'finance' ? '#7e22ce' : '' }}
-                  onClick={() => setActiveTab('finance')}
-                >
-                  <i className="bi bi-cash-stack me-2"></i>Finance & Dispatch
-                </button>
-              </li>
-              <li className="nav-item">
-                <button 
-                  className={`nav-link fw-bold px-4 py-3 border-0 ${activeTab === 'commandes' ? 'active text-purple border-bottom border-3 border-purple' : 'text-secondary'}`}
-                  style={{ borderColor: activeTab === 'commandes' ? '#7e22ce' : 'transparent', color: activeTab === 'commandes' ? '#7e22ce' : '' }}
-                  onClick={() => setActiveTab('commandes')}
-                >
-                  <i className="bi bi-truck me-2"></i>Commandes & Expéditions
-                  {commandesVendeur.filter((c: any) => c.statut_commande === 'Initiée').length > 0 && (
-                    <span className="badge bg-danger ms-2 rounded-pill">{commandesVendeur.filter((c: any) => c.statut_commande === 'Initiée').length}</span>
-                  )}
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          <div className="card-body p-4 bg-light rounded-bottom-4">
-            
-            {/* TAB: PRODUCTION & MEMBRES */}
-            {activeTab === 'production' && (
-              <div className="row g-4">
-                {/* Formulaire de publication */}
-                <div className="col-lg-5">
-                  <div className="card border-0 shadow-sm rounded-4 h-100">
-                    <div className="card-body p-4">
-                      <h5 className="fw-bold mb-4 text-dark"><i className="bi bi-megaphone me-2 text-primary"></i>Publier un Lot Groupé</h5>
-                      <form onSubmit={handlePublish}>
-                        <div className="mb-3">
-                          <label className="form-label fw-medium small">Produit / Variété <span className="text-danger">*</span></label>
-                          <input type="text" className="form-control bg-light border-0" placeholder="Ex: Cacao Grade A" value={variete} onChange={e => setVariete(e.target.value)} required />
+        {/* PENDING INVITATIONS BANNER */}
+        {myInvitations.length > 0 && (
+          <div className="card mb-4 border-start border-4" style={{ borderLeftColor: '#1b4332' }}>
+            <div className="card-body">
+              <h6 className="fw-bold mb-3">
+                <i className="bi bi-envelope-check text-success me-2"></i>
+                Invitations coopératives en attente ({myInvitations.length})
+              </h6>
+              <div className="row g-2">
+                {myInvitations.map((inv) => (
+                  <div className="col-md-6" key={inv.id_cooperative}>
+                    <div className="border rounded p-3 bg-light d-flex justify-content-between align-items-center">
+                      <div className="small">
+                        <strong>{inv.nom_cooperative}</strong>
+                        <span className="badge bg-light text-dark border ms-2">Rôle : {inv.role_coop}</span>
+                        <div className="text-muted">
+                          {inv.localisation_siege}
+                          {inv.inviteur ? ` • Invité par ${inv.inviteur.prenom} ${inv.inviteur.nom}` : ''}
                         </div>
-                        <div className="row g-3 mb-3">
-                          <div className="col-sm-6">
-                            <label className="form-label fw-medium small">Volume Agrégé <span className="text-danger">*</span></label>
-                            <input type="number" className="form-control bg-light border-0" placeholder="Ex: 50" value={quantite} onChange={e => setQuantite(e.target.value)} required />
-                          </div>
-                          <div className="col-sm-6">
-                            <label className="form-label fw-medium small">Unité</label>
-                            <input type="text" className="form-control bg-light border-0" value={unite} onChange={e => setUnite(e.target.value)} />
-                          </div>
-                        </div>
-                        <div className="row g-3 mb-3">
-                          <div className="col-sm-6">
-                            <label className="form-label fw-medium small">Prix Unitaire <span className="text-danger">*</span></label>
-                            <input type="number" className="form-control bg-light border-0" placeholder="Ex: 1500" value={prix} onChange={e => setPrix(e.target.value)} required />
-                          </div>
-                          <div className="col-sm-6">
-                            <label className="form-label fw-medium small">Devise</label>
-                            <select className="form-select bg-light border-0" value={devise} onChange={e => setDevise(e.target.value)}>
-                              <option value="FCFA">FCFA</option>
-                              <option value="EUR">EUR</option>
-                              <option value="USD">USD</option>
-                            </select>
-                          </div>
-                        </div>
-                        <div className="mb-3">
-                          <label className="form-label fw-medium small">Description</label>
-                          <textarea className="form-control bg-light border-0" rows={2} placeholder="Précisions sur la qualité..." value={description} onChange={e => setDescription(e.target.value)}></textarea>
-                        </div>
-                        <div className="mb-4">
-                          <div className="form-check form-switch">
-                            <input className="form-check-input" type="checkbox" id="flexSwitchCheckDefault" checked={venteAuDetail} onChange={e => setVenteAuDetail(e.target.checked)} />
-                            <label className="form-check-label small fw-medium" htmlFor="flexSwitchCheckDefault">Autoriser la vente au détail (B2C)</label>
-                          </div>
-                        </div>
-                        <button type="submit" className="btn btn-primary w-100 fw-bold rounded-pill py-2" disabled={isSubmitting}>
-                          {isSubmitting ? 'Publication en cours...' : <><i className="bi bi-send me-2"></i>Diffuser l'Offre de la Coopérative</>}
+                      </div>
+                      <div className="d-flex gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success"
+                          onClick={() => handleRespondInvitation(inv.id_cooperative, 'Accepter')}
+                        >
+                          Accepter
                         </button>
-                      </form>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary"
+                          onClick={() => handleRespondInvitation(inv.id_cooperative, 'Refuser')}
+                        >
+                          Refuser
+                        </button>
+                      </div>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="row g-4">
+          {/* LEFT SIDEBAR: MY COOPERATIVES & DIRECTORY */}
+          <div className="col-lg-4">
+            <div className="card mb-3">
+              <div className="card-body">
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h6 className="fw-bold mb-0">Mes Coopératives ({myMemberships.length})</h6>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-success"
+                    onClick={() => setShowCreateForm((v) => !v)}
+                  >
+                    <i className="bi bi-plus-lg me-1"></i> Nouvelle
+                  </button>
+                </div>
+
+                {/* CREATE COOPERATIVE FORM (PICK EXISTING PLATFORM USERS) */}
+                {showCreateForm && (
+                  <form onSubmit={handleCreateCoop} className="border rounded p-3 mb-3 bg-light">
+                    <h6 className="fw-bold small mb-2">Créer une coopérative</h6>
+                    <div className="mb-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Nom légal de la coopérative *"
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="row g-2 mb-2">
+                      <div className="col-6">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Siège / Ville *"
+                          value={newLocation}
+                          onChange={(e) => setNewLocation(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="col-6">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Filière (ex: Cacao)"
+                          value={newFiliere}
+                          onChange={(e) => setNewFiliere(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="mb-2">
+                      <textarea
+                        className="form-control form-control-sm"
+                        rows={2}
+                        placeholder="Présentation de la coopérative..."
+                        value={newDesc}
+                        onChange={(e) => setNewDesc(e.target.value)}
+                      />
+                    </div>
+
+                    {/* Pick initial members via autocomplete search (ROG-15) */}
+                    <div className="mb-2 position-relative">
+                      <label className="form-label small fw-bold mb-1">
+                        Inviter des utilisateurs existants ({selectedInitialUsers.length})
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Tapez un nom ou pseudo (2 car. min)..."
+                        value={userSearchQuery}
+                        onChange={(e) => {
+                          setUserSearchQuery(e.target.value);
+                          searchExistingUsers(e.target.value, 'create');
+                        }}
+                      />
+                      {userSearchQuery.trim().length >= 2 && (
+                        <div className="list-group position-absolute w-100 shadow-sm mt-1" style={{ zIndex: 50, maxHeight: '160px', overflowY: 'auto' }}>
+                          {existingUsers.length === 0 ? (
+                            <div className="list-group-item small text-muted py-1">Aucun utilisateur correspondant.</div>
+                          ) : (
+                            existingUsers.map((u) => (
+                              <button
+                                type="button"
+                                key={u.id_utilisateur}
+                                className="list-group-item list-group-item-action py-1 px-2 small d-flex justify-content-between align-items-center"
+                                onClick={() => addInitialMember(u)}
+                              >
+                                <span><strong>{u.prenom} {u.nom}</strong> <span className="text-muted">(@{u.nom_utilisateur})</span></span>
+                                <span className="badge bg-light text-dark border">{u.type_acteur}</span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                      {selectedInitialUsers.length > 0 && (
+                        <div className="d-flex flex-wrap gap-1 mt-2">
+                          {selectedInitialUsers.map((u) => (
+                            <span key={u.id_utilisateur} className="badge bg-success-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
+                              {u.prenom} {u.nom}
+                              <button
+                                type="button"
+                                className="btn-close"
+                                style={{ fontSize: '0.55rem' }}
+                                aria-label="Retirer"
+                                onClick={() => removeInitialMember(u.id_utilisateur)}
+                              ></button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <button type="submit" className="btn btn-sm btn-success w-100">
+                      Créer & Envoyer les invitations
+                    </button>
+                  </form>
+                )}
+
+                {myMemberships.length === 0 ? (
+                  <p className="small text-muted mb-0">
+                    Vous n'êtes encore membre actif d'aucune coopérative. Créez-en une ou demandez à rejoindre ci-dessous.
+                  </p>
+                ) : (
+                  <div className="d-flex flex-column gap-2">
+                    {myMemberships.map((m) => {
+                      const totalPending =
+                        (m.pending_admin?.lots || 0) +
+                        (m.pending_admin?.apports || 0) +
+                        (m.pending_admin?.activities || 0) +
+                        (m.pending_admin?.joinRequests || 0);
+                      return (
+                        <div
+                          key={m.id_cooperative}
+                          className={`border rounded p-3 ${selectedCoopId === m.id_cooperative ? 'border-success bg-success-subtle' : 'bg-white'}`}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => setSelectedCoopId(m.id_cooperative)}
+                        >
+                          <div className="d-flex justify-content-between align-items-start">
+                            <strong className="small">{m.nom_cooperative}</strong>
+                            <span className="badge bg-dark text-white">{m.role_coop}</span>
+                          </div>
+                          <div className="small text-muted">
+                            {m.localisation_siege}{m.filiere_principale ? ` • ${m.filiere_principale}` : ''}
+                          </div>
+                          <div className="small text-muted mt-1 d-flex justify-content-between">
+                            <span>{m.membres_actifs} membre(s) • {m.lots_approuves} lot(s)</span>
+                            {totalPending > 0 && <span className="badge bg-warning">{totalPending} à valider</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* DIRECTORY OF ALL COOPERATIVES TO DISCOVER / REQUEST JOIN */}
+            <div className="card">
+              <div className="card-body">
+                <h6 className="fw-bold mb-2">Annuaire des Coopératives</h6>
+                <form
+                  className="d-flex gap-2 mb-3"
+                  onSubmit={(e) => { e.preventDefault(); loadCooperatives(); }}
+                >
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Rechercher par nom, filière, ville..."
+                    value={coopSearch}
+                    onChange={(e) => setCoopSearch(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-sm btn-outline-secondary">
+                    <i className="bi bi-search"></i>
+                  </button>
+                </form>
+
+                {allCoops.length === 0 ? (
+                  <p className="small text-muted mb-0">Aucune coopérative enregistrée.</p>
+                ) : (
+                  <div className="d-flex flex-column gap-2">
+                    {allCoops.map((c) => (
+                      <div key={c.id_cooperative} className="border rounded p-2 d-flex justify-content-between align-items-center bg-white">
+                        <div
+                          className="small overflow-hidden me-2"
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => setSelectedCoopId(c.id_cooperative)}
+                        >
+                          <div className="fw-semibold text-truncate">{c.nom_cooperative}</div>
+                          <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                            {c.localisation_siege} • {c.membres_actifs} membre(s)
+                          </div>
+                        </div>
+                        {c.mon_adhesion?.statut_adhesion === 'Actif' ? (
+                          <span className="badge bg-success-subtle">Membre</span>
+                        ) : c.mon_adhesion?.statut_adhesion === 'Demande' ? (
+                          <span className="badge bg-warning">Demandé</span>
+                        ) : c.mon_adhesion?.statut_adhesion === 'Invité' ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-success"
+                            onClick={() => handleRespondInvitation(c.id_cooperative, 'Accepter')}
+                          >
+                            Accepter
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-success"
+                            onClick={() => handleRequestJoin(c.id_cooperative)}
+                          >
+                            Demander
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT WORKSPACE: SELECTED COOPERATIVE GOVERNANCE */}
+          <div className="col-lg-8">
+            {!detail ? (
+              <div className="card p-5 text-center text-muted">
+                <i className="bi bi-diagram-3 fs-1 mb-2"></i>
+                <p className="mb-0">
+                  Sélectionnez une coopérative à gauche ou créez-en une nouvelle en invitant des utilisateurs existants de la plateforme.
+                </p>
+              </div>
+            ) : (
+              <div className="card">
+                {/* Header */}
+                <div className="card-header bg-white py-3 border-bottom">
+                  <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div>
+                      <h5 className="fw-bold mb-1">{detail.cooperative.nom_cooperative}</h5>
+                      <div className="small text-muted">
+                        <i className="bi bi-geo-alt me-1"></i>{detail.cooperative.localisation_siege}
+                        {detail.cooperative.filiere_principale && (
+                          <span className="badge bg-light text-dark border ms-2">{detail.cooperative.filiere_principale}</span>
+                        )}
+                        {detail.mon_adhesion && (
+                          <span className="badge bg-success-subtle ms-2">
+                            Mon rôle : {detail.mon_adhesion.role_coop} ({detail.mon_adhesion.statut_adhesion})
+                          </span>
+                        )}
+                      </div>
+                      {detail.cooperative.description && (
+                        <p className="small text-secondary mt-2 mb-0">{detail.cooperative.description}</p>
+                      )}
+                    </div>
+                    {isActiveMember && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() => handleRemoveMember(user.id_utilisateur)}
+                      >
+                        Quitter
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Governance Tabs */}
+                  <div className="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${activeTab === 'lots' ? 'btn-success' : 'btn-outline-secondary'}`}
+                      onClick={() => setActiveTab('lots')}
+                    >
+                      Lots & Publications ({detail.lots.length})
+                      {isManager && pendingLotsCount > 0 && <span className="badge bg-warning ms-1">{pendingLotsCount}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${activeTab === 'members' ? 'btn-success' : 'btn-outline-secondary'}`}
+                      onClick={() => setActiveTab('members')}
+                    >
+                      Membres ({detail.members.length})
+                      {isManager && pendingJoinCount > 0 && <span className="badge bg-warning ms-1">{pendingJoinCount}</span>}
+                    </button>
+                    {isActiveMember && (
+                      <>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${activeTab === 'apports' ? 'btn-success' : 'btn-outline-secondary'}`}
+                          onClick={() => setActiveTab('apports')}
+                        >
+                          Apports de Volumes ({detail.apports.length})
+                          {isManager && pendingApportsCount > 0 && <span className="badge bg-warning ms-1">{pendingApportsCount}</span>}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${activeTab === 'activities' ? 'btn-success' : 'btn-outline-secondary'}`}
+                          onClick={() => setActiveTab('activities')}
+                        >
+                          Activités ({detail.activities.length})
+                          {isManager && pendingActivitiesCount > 0 && <span className="badge bg-warning ms-1">{pendingActivitiesCount}</span>}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                {/* Liste des membres (MOCK) */}
-                <div className="col-lg-7">
-                  <div className="card border-0 shadow-sm rounded-4 mb-4">
-                    <div className="card-body p-4">
-                      <div className="d-flex justify-content-between align-items-center mb-4">
-                        <h5 className="fw-bold mb-0 text-dark"><i className="bi bi-people me-2 text-success"></i>Gestion des Agriculteurs Membres</h5>
-                        <button className="btn btn-sm btn-outline-success rounded-pill fw-bold"><i className="bi bi-person-plus me-1"></i>Inviter</button>
-                      </div>
+                <div className="card-body">
+                  {/* ======================================================== */}
+                  {/* TAB: LOTS & VALIDATION (ROG-16)                          */}
+                  {/* ======================================================== */}
+                  {activeTab === 'lots' && (
+                    <div>
+                      {isActiveMember && (
+                        <div className="d-flex flex-wrap justify-content-between align-items-center border rounded p-3 mb-3 bg-light gap-2">
+                          <div className="small text-muted">
+                            {isProducer ? (
+                              isManager
+                                ? 'En tant que Producteur & Administrateur, vos lots sont publiés immédiatement sur la marketplace.'
+                                : "En tant que Producteur, les lots que vous soumettez sont validés par l'administration coopérative avant diffusion (ROG-16)."
+                            ) : (
+                              <>
+                                <i className="bi bi-info-circle me-1"></i>
+                                La publication de lots dans la coopérative est réservée aux membres ayant un profil <strong>Producteur (Agriculteur)</strong>.
+                              </>
+                            )}
+                          </div>
+                          {isProducer && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-success px-3"
+                              data-bs-toggle="modal"
+                              data-bs-target="#publishCoopLotModal"
+                            >
+                              <i className="bi bi-plus-lg me-1"></i> Publier une offre (Lot)
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {detail.lots.length === 0 ? (
+                        <p className="small text-muted text-center py-4 mb-0">Aucun lot dans cette coopérative.</p>
+                      ) : (
+                        detail.lots.map((lot: any) => (
+                          <div key={lot.id_lot} className="border rounded p-3 mb-2">
+                            <div className="d-flex justify-content-between align-items-start">
+                              <div>
+                                <strong>{lot.variete}</strong>
+                                <span
+                                  className={`badge ms-2 ${
+                                    lot.statut_validation_coop === 'Approuvé'
+                                      ? 'bg-success text-white'
+                                      : lot.statut_validation_coop === 'Rejeté'
+                                        ? 'bg-danger text-white'
+                                        : 'bg-warning'
+                                  }`}
+                                >
+                                  {lot.statut_validation_coop || 'Approuvé'}
+                                </span>
+                                <div className="small text-muted mt-1">
+                                  {lot.quantite_disponible} {lot.unite_mesure} • {Number(lot.prix_unitaire).toLocaleString()} {lot.devise}/{lot.unite_mesure} • Proposé par {lot.proprietaire?.prenom} {lot.proprietaire?.nom}
+                                </div>
+                                {lot.description && <div className="small text-secondary mt-1">{lot.description}</div>}
+                                {lot.motif_rejet_coop && (
+                                  <div className="small text-danger mt-1">Motif de rejet : {lot.motif_rejet_coop}</div>
+                                )}
+                              </div>
+                            </div>
+
+                            {isManager && lot.statut_validation_coop === 'En attente' && (
+                              <div className="d-flex flex-wrap gap-2 mt-3 pt-2 border-top align-items-center">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-success"
+                                  onClick={() => handleValidateLot(lot.id_lot, 'Approuver')}
+                                >
+                                  <i className="bi bi-check-lg me-1"></i> Approuver & Publier
+                                </button>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  style={{ maxWidth: '260px' }}
+                                  placeholder="Motif en cas de rejet..."
+                                  value={rejectReasons[lot.id_lot] || ''}
+                                  onChange={(e) => setRejectReasons((prev) => ({ ...prev, [lot.id_lot]: e.target.value }))}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger"
+                                  onClick={() => handleValidateLot(lot.id_lot, 'Rejeter')}
+                                >
+                                  Rejeter
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* TAB: MEMBERS MANAGEMENT (ROG-15)                         */}
+                  {/* ======================================================== */}
+                  {activeTab === 'members' && (
+                    <div>
+                      {isManager && (
+                        <div className="d-flex flex-wrap justify-content-between align-items-center border rounded p-3 mb-3 bg-light gap-2">
+                          <span className="fw-semibold small text-dark">
+                            <i className="bi bi-person-plus me-1 text-success"></i>
+                            Inviter un utilisateur existant
+                          </span>
+
+                          <div className="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                            <div className="position-relative" style={{ minWidth: '250px' }}>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Tapez un nom ou pseudo (2 car. min)..."
+                                value={inviteUserQuery}
+                                onChange={(e) => {
+                                  setInviteUserQuery(e.target.value);
+                                  setSelectedInviteUser(null);
+                                  searchExistingUsers(e.target.value, 'invite');
+                                }}
+                                autoComplete="off"
+                              />
+                              {inviteUserQuery.trim().length >= 2 && !selectedInviteUser && (
+                                <div
+                                  className="list-group position-absolute w-100 shadow mt-1"
+                                  style={{ zIndex: 100, maxHeight: '220px', overflowY: 'auto' }}
+                                >
+                                  {inviteUserResults.length === 0 ? (
+                                    <div className="list-group-item small text-muted py-2">
+                                      Aucun utilisateur trouvé pour « {inviteUserQuery.trim()} ».
+                                    </div>
+                                  ) : (
+                                    inviteUserResults.map((u) => {
+                                      const already = detail.members.find((m: any) => m.id_utilisateur === u.id_utilisateur);
+                                      return (
+                                        <button
+                                          type="button"
+                                          key={u.id_utilisateur}
+                                          disabled={Boolean(already)}
+                                          className="list-group-item list-group-item-action py-2 px-2 small d-flex justify-content-between align-items-center"
+                                          onClick={() => {
+                                            setSelectedInviteUser(u);
+                                            setInviteUserQuery(`${u.prenom} ${u.nom} (@${u.nom_utilisateur})`);
+                                            setInviteUserResults([]);
+                                          }}
+                                        >
+                                          <div className="text-start">
+                                            <strong>{u.prenom} {u.nom}</strong>{' '}
+                                            <span className="text-muted">@{u.nom_utilisateur}</span>
+                                            <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                              {u.type_acteur}{u.localite ? ` • ${u.localite}` : ''}
+                                            </div>
+                                          </div>
+                                          {already ? (
+                                            <span className="badge bg-light text-dark border">{already.statut_adhesion}</span>
+                                          ) : (
+                                            <span className="badge bg-success-subtle">Choisir</span>
+                                          )}
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <select
+                              className="form-select form-select-sm"
+                              style={{ width: '140px' }}
+                              value={inviteRole}
+                              onChange={(e) => setInviteRole(e.target.value as any)}
+                            >
+                              <option value="Membre">Membre</option>
+                              <option value="Gestionnaire">Gestionnaire</option>
+                              {detail.mon_adhesion?.role_coop === 'Admin' && (
+                                <option value="Admin">Admin</option>
+                              )}
+                            </select>
+
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-success px-3"
+                              disabled={!selectedInviteUser}
+                              onClick={() => {
+                                if (selectedInviteUser) handleInviteMember(selectedInviteUser.id_utilisateur);
+                              }}
+                            >
+                              Inviter
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="table-responsive">
-                        <table className="table table-hover align-middle">
+                        <table className="table table-sm align-middle">
                           <thead className="table-light">
                             <tr>
-                              <th className="small text-muted text-uppercase fw-bold">Nom du Membre</th>
-                              <th className="small text-muted text-uppercase fw-bold">Localité</th>
-                              <th className="small text-muted text-uppercase fw-bold">Surface</th>
-                              <th className="small text-muted text-uppercase fw-bold">Statut</th>
+                              <th>Utilisateur</th>
+                              <th>Profil</th>
+                              <th>Rôle Coop</th>
+                              <th>Statut</th>
+                              {isManager && <th className="text-end">Actions</th>}
                             </tr>
                           </thead>
                           <tbody>
-                            {mockMembres.map(m => (
-                              <tr key={m.id}>
+                            {detail.members.map((m: any) => (
+                              <tr key={m.id_utilisateur}>
                                 <td>
-                                  <div className="fw-bold text-dark">{m.prenom} {m.nom}</div>
-                                  <div className="small text-muted">ID: AGRI-{m.id}</div>
+                                  <div className="fw-semibold small">{m.utilisateur?.prenom} {m.utilisateur?.nom}</div>
+                                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                    @{m.utilisateur?.nom_utilisateur} • {m.utilisateur?.localite || '—'}
+                                  </div>
                                 </td>
-                                <td><i className="bi bi-geo-alt text-danger me-1"></i>{m.localite}</td>
-                                <td><span className="badge bg-light text-dark border">{m.hectares} ha</span></td>
+                                <td className="small">{m.utilisateur?.type_acteur}</td>
                                 <td>
-                                  <span className={`badge rounded-pill ${m.statut === 'Actif' ? 'bg-success' : 'bg-warning text-dark'}`}>
-                                    {m.statut}
+                                  {isManager && m.statut_adhesion === 'Actif' ? (
+                                    <select
+                                      className="form-select form-select-sm"
+                                      style={{ width: '130px' }}
+                                      value={m.role_coop}
+                                      onChange={(e) => handleUpdateMember(m.id_utilisateur, { role_coop: e.target.value })}
+                                    >
+                                      <option value="Membre">Membre</option>
+                                      <option value="Gestionnaire">Gestionnaire</option>
+                                      <option value="Admin">Admin</option>
+                                    </select>
+                                  ) : (
+                                    <span className="badge bg-light text-dark border">{m.role_coop}</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <span
+                                    className={`badge ${
+                                      m.statut_adhesion === 'Actif'
+                                        ? 'bg-success text-white'
+                                        : m.statut_adhesion === 'Suspendu' || m.statut_adhesion === 'Refusé'
+                                          ? 'bg-danger text-white'
+                                          : 'bg-warning'
+                                    }`}
+                                  >
+                                    {m.statut_adhesion}
                                   </span>
                                 </td>
+                                {isManager && (
+                                  <td className="text-end">
+                                    <div className="d-inline-flex gap-1">
+                                      {m.statut_adhesion === 'Demande' && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-success py-0 px-2"
+                                            onClick={() => handleUpdateMember(m.id_utilisateur, { statut_adhesion: 'Actif' })}
+                                          >
+                                            Accepter
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline-danger py-0 px-2"
+                                            onClick={() => handleUpdateMember(m.id_utilisateur, { statut_adhesion: 'Refusé' })}
+                                          >
+                                            Refuser
+                                          </button>
+                                        </>
+                                      )}
+                                      {m.statut_adhesion === 'Actif' && m.id_utilisateur !== user.id_utilisateur && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-outline-secondary py-0 px-2"
+                                          onClick={() => handleUpdateMember(m.id_utilisateur, { statut_adhesion: 'Suspendu' })}
+                                        >
+                                          Suspendre
+                                        </button>
+                                      )}
+                                      {m.statut_adhesion === 'Suspendu' && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-outline-success py-0 px-2"
+                                          onClick={() => handleUpdateMember(m.id_utilisateur, { statut_adhesion: 'Actif' })}
+                                        >
+                                          Réactiver
+                                        </button>
+                                      )}
+                                      {m.id_utilisateur !== user.id_utilisateur && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm btn-outline-danger py-0 px-2"
+                                          onClick={() => handleRemoveMember(m.id_utilisateur)}
+                                          title="Retirer"
+                                        >
+                                          <i className="bi bi-trash"></i>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     </div>
-                  </div>
-                  
-                  {/* Lots actifs réels */}
-                  <div className="card border-0 shadow-sm rounded-4">
-                    <div className="card-body p-4">
-                      <h5 className="fw-bold mb-3 text-dark"><i className="bi bi-box-seam me-2 text-warning"></i>Offres Groupées Actives</h5>
-                      {myLots.length === 0 ? (
-                        <p className="text-muted small">Aucun lot publié par la coopérative pour le moment.</p>
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* TAB: APPORTS DE VOLUMES (ZERO PAYMENT TRACEABILITY)      */}
+                  {/* ======================================================== */}
+                  {activeTab === 'apports' && isActiveMember && (
+                    <div>
+                      <form onSubmit={handleSubmitApport} className="border rounded p-3 mb-4 bg-light">
+                        <h6 className="fw-bold small mb-2">Déclarer un apport quantitatif sur un lot coopératif</h6>
+                        <div className="row g-2">
+                          <div className="col-md-4">
+                            <select
+                              className="form-select form-select-sm"
+                              value={apportLotId}
+                              onChange={(e) => setApportLotId(e.target.value)}
+                              required
+                            >
+                              <option value="">Choisir un lot...</option>
+                              {detail.lots.map((l: any) => (
+                                <option key={l.id_lot} value={l.id_lot}>
+                                  {l.variete} ({l.quantite_disponible} {l.unite_mesure})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="col-md-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control form-control-sm"
+                              placeholder="Quantité *"
+                              value={apportQty}
+                              onChange={(e) => setApportQty(e.target.value)}
+                              required
+                            />
+                          </div>
+                          <div className="col-md-2">
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Unité"
+                              value={apportUnit}
+                              onChange={(e) => setApportUnit(e.target.value)}
+                            />
+                          </div>
+                          <div className="col-md-2">
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Note..."
+                              value={apportNotes}
+                              onChange={(e) => setApportNotes(e.target.value)}
+                            />
+                          </div>
+                          <div className="col-md-2 d-grid">
+                            <button type="submit" className="btn btn-sm btn-success">Déclarer</button>
+                          </div>
+                        </div>
+                      </form>
+
+                      {detail.apports.length === 0 ? (
+                        <p className="small text-muted text-center py-4 mb-0">Aucun apport déclaré.</p>
                       ) : (
-                        <div className="list-group list-group-flush">
-                          {myLots.slice(0, 3).map(lot => (
-                            <React.Fragment key={lot.id_lot}>
-                              <div className="list-group-item px-0 py-3 d-flex justify-content-between align-items-center border-bottom border-light">
-                                <div>
-                                  <div className="fw-bold text-dark">{lot.variete}</div>
-                                  <div className="small text-muted">{lot.quantite_disponible} {lot.unite_mesure}s à {lot.prix_unitaire} {lot.devise}</div>
-                                </div>
-                                <span className="badge bg-primary rounded-pill px-3 py-2">{lot.bids?.length || 0} Bids B2B</span>
+                        detail.apports.map((a: any) => (
+                          <div key={a.id_apport} className="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
+                            <div className="small">
+                              <strong>{a.membre?.prenom} {a.membre?.nom}</strong> — <strong>{a.quantite_apportee} {a.unite_mesure}</strong> sur <em>{a.lot?.variete}</em>
+                              <span
+                                className={`badge ms-2 ${
+                                  a.statut_validation === 'Validé'
+                                    ? 'bg-success text-white'
+                                    : a.statut_validation === 'Rejeté'
+                                      ? 'bg-danger text-white'
+                                      : 'bg-warning'
+                                }`}
+                              >
+                                {a.statut_validation}
+                              </span>
+                              {a.notes && <div className="text-muted">{a.notes}</div>}
+                            </div>
+                            {isManager && a.statut_validation === 'En attente' && (
+                              <div className="d-flex gap-1">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-success py-0 px-2"
+                                  onClick={() => handleValidateApport(a.id_apport, 'Valider')}
+                                >
+                                  Valider
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger py-0 px-2"
+                                  onClick={() => handleValidateApport(a.id_apport, 'Rejeter')}
+                                >
+                                  Rejeter
+                                </button>
                               </div>
-                              
-                              {/* Bids en attente sur ce lot */}
-                              {lot.bids && lot.bids.filter((b: any) => b.statut_bid === 'En attente').length > 0 && (
-                                <div className="list-group-item bg-light border-0 py-2">
-                                  <div className="small fw-bold text-warning mb-2"><i className="bi bi-bell-fill me-1"></i> {lot.bids.filter((b: any) => b.statut_bid === 'En attente').length} Offre(s) en attente</div>
-                                  {lot.bids.filter((b: any) => b.statut_bid === 'En attente').map((bid: any, bIdx: number) => (
-                                    <div key={bIdx} className="d-flex justify-content-between align-items-center mb-2 p-2 bg-white rounded shadow-sm border">
-                                      <div>
-                                        <span className="fw-bold d-block text-dark" style={{fontSize: '0.85rem'}}>{bid.acheteur?.prenom} {bid.acheteur?.nom}</span>
-                                        <span className="text-muted d-block" style={{fontSize: '0.75rem'}}>{bid.acheteur?.type_acteur} - {Number(bid.prix_unitaire_propose).toLocaleString()} {bid.devise}</span>
-                                      </div>
-                                      <button className="btn btn-sm btn-outline-primary rounded-pill py-0" style={{fontSize: '0.8rem'}} onClick={() => openBidChat(bid)}>Négocier</button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </React.Fragment>
-                          ))}
-                      </div>
+                            )}
+                          </div>
+                        ))
                       )}
                     </div>
-                  </div>
-                </div>
-              </div>
-            )}
+                  )}
 
-            {/* TAB: B2B CONTRATS */}
-            {activeTab === 'b2b' && (
-              <div className="row g-4">
-                <div className="col-lg-6">
-                  <div className="card border-0 shadow-sm rounded-4 h-100">
-                    <div className="card-body p-4">
-                      <h5 className="fw-bold mb-4 text-dark"><i className="bi bi-file-earmark-text me-2 text-primary"></i>Smart Contracts d'Approvisionnement</h5>
-                      <p className="text-muted small mb-4">Ces contrats pluriannuels vous assurent un débouché garanti avec les industriels. Les paiements d'avance sont bloqués sur un compte de garantie (Escrow) et débloqués par étapes.</p>
-                      
-                      {mockContrats.map(c => (
-                        <div key={c.id} className="border rounded-4 p-3 mb-3 bg-white">
-                          <div className="d-flex justify-content-between align-items-start mb-2">
-                            <h6 className="fw-bold text-dark mb-0">{c.client}</h6>
-                            <span className="badge bg-success rounded-pill">Contrat Actif</span>
+                  {/* ======================================================== */}
+                  {/* TAB: COOPERATIVE ACTIVITIES & APPROVAL (ROG-16)          */}
+                  {/* ======================================================== */}
+                  {activeTab === 'activities' && isActiveMember && (
+                    <div>
+                      <form onSubmit={handleSubmitActivity} className="border rounded p-3 mb-4 bg-light">
+                        <h6 className="fw-bold small mb-2">
+                          {isManager ? 'Publier une activité coopérative' : "Proposer une activité à l'administration (ROG-16)"}
+                        </h6>
+                        <div className="row g-2 mb-2">
+                          <div className="col-md-3">
+                            <select
+                              className="form-select form-select-sm"
+                              value={actType}
+                              onChange={(e) => setActType(e.target.value as any)}
+                            >
+                              <option value="Annonce">Annonce</option>
+                              <option value="Transport_Groupe">Transport Groupé</option>
+                              <option value="Besoin_Intrants">Besoin Intrants</option>
+                              <option value="Reunion">Réunion</option>
+                            </select>
                           </div>
-                          <div className="small text-muted mb-2">
-                            <div><i className="bi bi-box me-1"></i>{c.produit} — <strong>{c.volumeAnnuel} / an</strong></div>
-                            <div><i className="bi bi-calendar-event me-1"></i>Échéance : {c.echeance}</div>
-                            <div><i className="bi bi-shield-check me-1 text-success"></i>Fonds : {c.paiements}</div>
+                          <div className="col-md-5">
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Titre de l'activité *"
+                              value={actTitle}
+                              onChange={(e) => setActTitle(e.target.value)}
+                              required
+                            />
                           </div>
-                          <button className="btn btn-sm btn-light w-100 fw-bold border text-primary mt-2">Gérer les livraisons</button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="col-lg-6">
-                  <div className="card border-0 shadow-sm rounded-4 h-100">
-                    <div className="card-body p-4">
-                      <h5 className="fw-bold mb-4 text-dark"><i className="bi bi-broadcast-pin me-2 text-danger"></i>Appels d'offres de volume massifs</h5>
-                      <p className="text-muted small mb-4">Industriels cherchant de grands volumes. Uniquement accessibles aux coopératives et grands producteurs capables de satisfaire la demande.</p>
-                      
-                      {mockAppelsOffres.map(a => (
-                        <div key={a.id} className="border rounded-4 p-3 mb-3 bg-white border-warning">
-                          <div className="d-flex justify-content-between align-items-start mb-2">
-                            <h6 className="fw-bold text-dark mb-0">{a.industriel}</h6>
-                            <span className="badge bg-warning text-dark rounded-pill">Ouvert</span>
+                          <div className="col-md-4">
+                            <input
+                              type="datetime-local"
+                              className="form-control form-control-sm"
+                              value={actDate}
+                              onChange={(e) => setActDate(e.target.value)}
+                            />
                           </div>
-                          <div className="small text-muted mb-3">
-                            <div className="mb-1"><strong>Demande :</strong> {a.volume} de {a.produit}</div>
-                            <div className="mb-1"><strong>Prix Cible :</strong> {a.prixCible}</div>
-                            <div><i className="bi bi-hourglass-split me-1 text-danger"></i>Clôture : {new Date(a.dateLimite).toLocaleDateString('fr-FR')}</div>
-                          </div>
-                          <button className="btn btn-sm btn-dark w-100 fw-bold rounded-pill">Soumettre une proposition</button>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+                        <div className="d-flex gap-2">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Description détaillée..."
+                            value={actDesc}
+                            onChange={(e) => setActDesc(e.target.value)}
+                            required
+                          />
+                          <button type="submit" className="btn btn-sm btn-success px-4 text-nowrap">Proposer</button>
+                        </div>
+                      </form>
 
-            {/* TAB: FINANCE & DISPATCH */}
-            {activeTab === 'finance' && (
-              <div className="row justify-content-center">
-                <div className="col-lg-8">
-                  <div className="card border-0 shadow-sm rounded-4">
-                    <div className="card-body p-5">
-                      <div className="text-center mb-5">
-                        <div className="bg-primary bg-opacity-10 text-primary rounded-circle d-inline-flex justify-content-center align-items-center mb-3" style={{ width: '80px', height: '80px' }}>
-                          <i className="bi bi-phone-vibrate fs-1"></i>
-                        </div>
-                        <h4 className="fw-bold text-dark">Dispatch Mobile Money Centralisé</h4>
-                        <p className="text-muted">Répartissez automatiquement et instantanément les gains des ventes de gros sur les comptes Mobile Money (MTN/Orange) de vos agriculteurs membres, au prorata de leurs apports.</p>
-                      </div>
-
-                      <div className="bg-white border rounded-4 p-4 mb-4">
-                        <div className="d-flex justify-content-between align-items-center mb-3">
-                          <span className="fw-bold text-secondary">Solde Coopérative (Ventes récentes)</span>
-                          <span className="fs-4 fw-bold text-success">1 250 000 FCFA</span>
-                        </div>
-                        <hr />
-                        <h6 className="fw-bold mb-3 small text-muted text-uppercase">Simulation de Répartition</h6>
-                        <div className="d-flex justify-content-between align-items-center mb-2 small">
-                          <span>Kamga Paul (40% de l'apport)</span>
-                          <span className="fw-bold">500 000 FCFA</span>
-                        </div>
-                        <div className="d-flex justify-content-between align-items-center mb-2 small">
-                          <span>Ngo Jeanne (20% de l'apport)</span>
-                          <span className="fw-bold">250 000 FCFA</span>
-                        </div>
-                        <div className="d-flex justify-content-between align-items-center mb-2 small">
-                          <span>Etoundi Marc (40% de l'apport)</span>
-                          <span className="fw-bold">500 000 FCFA</span>
-                        </div>
-                      </div>
-
-                      <button onClick={simulateDispatch} className="btn btn-success w-100 fw-bold py-3 rounded-pill shadow-sm fs-5">
-                        <i className="bi bi-send-check-fill me-2"></i>Lancer le Dispatch Mobile Money
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB: COMMANDES & EXPEDITIONS */}
-            {activeTab === 'commandes' && (
-              <div className="row g-4">
-                <div className="col-12">
-                  <h4 className="fw-bold mb-4 text-dark"><i className="bi bi-truck text-primary me-2"></i>Expédition de vos Commandes (Vendeur)</h4>
-                  
-                  {commandesVendeur.length === 0 ? (
-                    <div className="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
-                      <i className="bi bi-inbox text-primary d-block mb-3" style={{ fontSize: '3rem' }}></i>
-                      <h5 className="fw-bold">Aucune commande à expédier</h5>
-                      <p className="text-muted">Vos commandes apparaîtront ici lorsque vous accepterez des offres d'achat.</p>
-                    </div>
-                  ) : (
-                    <div className="row g-4">
-                      {commandesVendeur.map((cmd: any, idx: number) => {
-                        const lot = cmd.compositions?.[0]?.lot;
-                        const statusColor = cmd.statut_commande === 'Livrée & Payée' ? 'bg-success' : cmd.statut_commande === 'Initiée' ? 'bg-warning text-dark' : 'bg-secondary';
-                        return (
-                          <div className="col-md-6 mb-4" key={`cmd-${idx}`}>
-                            <div className="card border-0 shadow-sm rounded-4 h-100">
-                              <div className="card-body p-4">
-                                <div className="d-flex justify-content-between align-items-start mb-3">
-                                  <div>
-                                    <h5 className="fw-bold mb-1 text-dark">Commande #{cmd.id_commande.substring(0,8)}</h5>
-                                    <span className={`badge ${statusColor} rounded-pill`}>{cmd.statut_commande}</span>
-                                  </div>
-                                  <h4 className="fw-bold text-success mb-0">{Number(cmd.montant_total).toLocaleString()} {cmd.devise}</h4>
+                      {detail.activities.length === 0 ? (
+                        <p className="small text-muted text-center py-4 mb-0">Aucune activité enregistrée.</p>
+                      ) : (
+                        detail.activities.map((act: any) => (
+                          <div key={act.id_activite} className="border rounded p-3 mb-2">
+                            <div className="d-flex justify-content-between align-items-start">
+                              <div>
+                                <span className="badge bg-light text-dark border me-2">
+                                  {ACTIVITY_LABELS[act.type_activite] || act.type_activite}
+                                </span>
+                                <strong>{act.titre}</strong>
+                                <span
+                                  className={`badge ms-2 ${
+                                    act.statut_validation === 'Approuvé'
+                                      ? 'bg-success text-white'
+                                      : act.statut_validation === 'Rejeté'
+                                        ? 'bg-danger text-white'
+                                        : 'bg-warning'
+                                  }`}
+                                >
+                                  {act.statut_validation}
+                                </span>
+                                <div className="small text-muted mt-1">
+                                  Par {act.auteur?.prenom} {act.auteur?.nom}
+                                  {act.date_prevue ? ` • Prévue le ${new Date(act.date_prevue).toLocaleString('fr-FR')}` : ''}
                                 </div>
-                                <div className="bg-light p-3 rounded-3 mb-3">
-                                  <div className="small mb-1"><i className="bi bi-person text-primary me-2"></i>Acheteur: <strong>{cmd.acheteur?.prenom} {cmd.acheteur?.nom}</strong> ({cmd.acheteur?.type_acteur})</div>
-                                  <div className="small mb-1"><i className="bi bi-geo-alt text-danger me-2"></i>Destination: <strong>{cmd.acheteur?.localite}</strong></div>
-                                  <div className="small"><i className="bi bi-box text-success me-2"></i>Produit: <strong>{lot?.variete || 'Lot'}</strong></div>
-                                </div>
-
-                                <div className="d-flex gap-2">
-                                  {cmd.statut_commande === 'Initiée' && (
-                                    <>
-                                      <button className="btn btn-outline-success flex-grow-1 fw-bold rounded-pill" onClick={() => confirmVendeur(cmd.id_commande)}>
-                                        <i className="bi bi-check2-circle me-1"></i> Valider Livraison
-                                      </button>
-                                      <button className="btn btn-primary flex-grow-1 fw-bold rounded-pill" onClick={() => openTransportModal(cmd)}>
-                                        <i className="bi bi-truck me-1"></i> Transporteur
-                                      </button>
-                                    </>
-                                  )}
-                                  {cmd.trajetTransport && cmd.trajetTransport.length > 0 && (
-                                    <button className="btn btn-outline-info w-100 fw-bold rounded-pill mt-2" onClick={() => openCandidatures(cmd.trajetTransport[0].id_trajet)}>
-                                      <i className="bi bi-list-check me-1"></i> Voir les candidatures transport ({cmd.trajetTransport[0].candidatures?.length || 0})
-                                    </button>
-                                  )}
-                                </div>
+                                <p className="small text-secondary mt-1 mb-0">{act.description}</p>
+                                {act.motif_rejet && <div className="small text-danger mt-1">Motif : {act.motif_rejet}</div>}
                               </div>
                             </div>
+
+                            {isManager && act.statut_validation === 'En attente' && (
+                              <div className="d-flex flex-wrap gap-2 mt-2 pt-2 border-top align-items-center">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-success"
+                                  onClick={() => handleValidateActivity(act.id_activite, 'Approuver')}
+                                >
+                                  Approuver
+                                </button>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  style={{ maxWidth: '240px' }}
+                                  placeholder="Motif de rejet..."
+                                  value={rejectReasons[act.id_activite] || ''}
+                                  onChange={(e) => setRejectReasons((prev) => ({ ...prev, [act.id_activite]: e.target.value }))}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger"
+                                  onClick={() => handleValidateActivity(act.id_activite, 'Rejeter')}
+                                >
+                                  Rejeter
+                                </button>
+                              </div>
+                            )}
                           </div>
-                        );
-                      })}
+                        ))
+                      )}
                     </div>
                   )}
                 </div>
               </div>
             )}
-
           </div>
         </div>
       </div>
 
-      {/* MODALS PARTAGÉS */}
-      {/* 1. Modal Chat de Négociation */}
-      <div className="modal fade" id="bidChatModal" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header bg-primary text-white border-0 rounded-top-4">
-              <h5 className="modal-title fw-bold"><i className="bi bi-chat-dots-fill me-2"></i>Négociation de l'Offre</h5>
-              <button type="button" className="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div className="modal-body p-4 bg-light">
-              {selectedBid && (
-                <div className="bg-white p-3 rounded-3 shadow-sm mb-4 border">
-                  <div className="fw-bold text-dark mb-1">Offre de {selectedBid.acheteur?.prenom} {selectedBid.acheteur?.nom}</div>
-                  <div className="d-flex justify-content-between align-items-center">
-                    <span className="text-muted small">Prix proposé :</span>
-                    <span className="fs-5 fw-bold text-success">{Number(selectedBid.prix_unitaire_propose).toLocaleString()} {selectedBid.devise} / {selectedBid.lot?.unite_mesure}</span>
-                  </div>
-                  <div className="d-flex justify-content-between align-items-center mt-1">
-                    <span className="text-muted small">Quantité :</span>
-                    <span className="fw-bold">{selectedBid.quantite_proposee} {selectedBid.lot?.unite_mesure}s</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="chat-container bg-white border rounded-3 p-3 mb-3 overflow-auto" style={{ height: '250px' }}>
-                {chatMessages.map((msg, idx) => {
-                  const isMine = msg.id_expediteur === user.id_utilisateur;
-                  return (
-                    <div key={idx} className={`d-flex flex-column mb-3 ${isMine ? 'align-items-end' : 'align-items-start'}`}>
-                      <div className={`px-3 py-2 rounded-4 ${isMine ? 'bg-primary text-white' : 'bg-light text-dark border'}`} style={{ maxWidth: '85%', fontSize: '0.9rem' }}>
-                        {msg.contenu_texte}
-                      </div>
-                      <small className="text-muted mt-1" style={{ fontSize: '0.7rem' }}>
-                        {new Date(msg.date_envoi).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                      </small>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <form onSubmit={sendChatMessage} className="d-flex gap-2">
-                <input type="text" className="form-control bg-white rounded-pill" placeholder="Écrire un message..." value={newChatMessage} onChange={e => setNewChatMessage(e.target.value)} />
-                <button type="submit" className="btn btn-primary rounded-circle" style={{ width: '40px', height: '40px', flexShrink: 0 }}><i className="bi bi-send-fill"></i></button>
-              </form>
-            </div>
-            <div className="modal-footer bg-white border-0 rounded-bottom-4 justify-content-between">
-              <button type="button" className="btn btn-outline-danger fw-bold rounded-pill px-4" onClick={() => updateBidStatus('Refusé')}>Refuser l'offre</button>
-              <button type="button" className="btn btn-success fw-bold rounded-pill px-4" onClick={() => updateBidStatus('Accepté')}>Accepter & Créer Commande</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Modal Offre de Transport */}
-      <div className="modal fade" id="transportOfferModal" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header bg-dark text-white border-0 rounded-top-4">
-              <h5 className="modal-title fw-bold"><i className="bi bi-truck me-2 text-warning"></i>Demander un Transporteur</h5>
-              <button type="button" className="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      {/* Publish Cooperative Lot Modal (matches Producteur publishLotModal) */}
+      <div className="modal fade" id="publishCoopLotModal" tabIndex={-1} aria-labelledby="publishCoopLotModalLabel" aria-hidden="true">
+        <div className="modal-dialog modal-lg modal-dialog-centered">
+          <div className="modal-content border-0 shadow">
+            <div className="modal-header bg-success text-white border-0">
+              <h5 className="modal-title fw-semibold" id="publishCoopLotModalLabel">
+                <i className="bi bi-basket-fill me-2"></i>
+                Publier une nouvelle offre (Lot){detail?.cooperative?.nom_cooperative ? ` — ${detail.cooperative.nom_cooperative}` : ''}
+              </h5>
+              <button type="button" className="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
             <div className="modal-body p-4">
-              <form onSubmit={submitTransportOffer}>
-                <div className="mb-3">
-                  <label className="form-label fw-bold small">Lieu de chargement</label>
-                  <input type="text" className="form-control" value={transportLieu.chargement} onChange={e => setTransportLieu({ ...transportLieu, chargement: e.target.value })} required />
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-bold small">Lieu de livraison</label>
-                  <input type="text" className="form-control" value={transportLieu.livraison} onChange={e => setTransportLieu({ ...transportLieu, livraison: e.target.value })} required />
-                </div>
-                <div className="mb-4">
-                  <label className="form-label fw-bold small">Date de départ prévue</label>
-                  <input type="date" className="form-control" value={transportDate} onChange={e => setTransportDate(e.target.value)} required />
-                </div>
-                <button type="submit" className="btn btn-warning w-100 fw-bold rounded-pill">Diffuser l'offre aux Transporteurs</button>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Modal Candidatures Transport */}
-      <div className="modal fade" id="candidaturesModal" tabIndex={-1} aria-hidden="true">
-        <div className="modal-dialog modal-dialog-centered modal-lg">
-          <div className="modal-content border-0 shadow rounded-4">
-            <div className="modal-header bg-info text-dark border-0 rounded-top-4">
-              <h5 className="modal-title fw-bold"><i className="bi bi-list-check me-2"></i>Candidatures des Transporteurs</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div className="modal-body p-4 bg-light">
-              {candidaturesTrajet.length === 0 ? (
-                <div className="text-center text-muted p-4">
-                  <i className="bi bi-clock-history fs-1 d-block mb-3"></i>
-                  En attente de propositions des transporteurs...
-                </div>
-              ) : (
+              <form onSubmit={handleSubmitCoopLot}>
                 <div className="row g-3">
-                  {candidaturesTrajet.map(cand => (
-                    <div key={cand.id_candidature} className="col-12">
-                      <div className="bg-white border rounded-3 p-3 shadow-sm d-flex justify-content-between align-items-center">
-                        <div>
-                          <div className="fw-bold mb-1">{cand.vehicule?.transporteur?.prenom} {cand.vehicule?.transporteur?.nom}</div>
-                          <div className="small text-muted mb-2">Véhicule : {cand.vehicule?.type_vehicule} ({cand.vehicule?.capacite_max_kg} kg) - Plaque : {cand.vehicule?.immatriculation}</div>
-                          <div className="fw-bold text-success fs-5">{Number(cand.prix_propose).toLocaleString()} {cand.devise}</div>
-                          {cand.message && <div className="small fst-italic mt-1 bg-light p-2 rounded">"{cand.message}"</div>}
-                        </div>
-                        <div className="text-end">
-                          <span className="badge bg-secondary mb-2 d-block">{cand.statut_candidature}</span>
-                          {cand.statut_candidature === 'En attente' && (
-                            <button className="btn btn-sm btn-success fw-bold rounded-pill px-3" onClick={() => assignTransporter(candidaturesTrajetId, cand.id_vehicule)}>Confier le transport</button>
-                          )}
-                        </div>
+                  <div className="col-md-8">
+                    <label className="form-label fw-medium">Nom de la Culture / Variété <span className="text-danger">*</span></label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="ex: Tomates, Cacao Grade 1..."
+                      value={lotVariete}
+                      onChange={(e) => setLotVariete(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label fw-medium">Date de récolte</label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      value={lotDateRecolte}
+                      onChange={(e) => setLotDateRecolte(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="col-md-4">
+                    <label className="form-label fw-medium">Quantité disponible <span className="text-danger">*</span></label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className="form-control"
+                      placeholder="0"
+                      value={lotQuantite}
+                      onChange={(e) => setLotQuantite(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label fw-medium">Unité de mesure <span className="text-danger">*</span></label>
+                    <select className="form-select" value={lotUnite} onChange={(e) => setLotUnite(e.target.value)} required>
+                      <option value="Kg">Kilogrammes (Kg)</option>
+                      <option value="Tonnes">Tonnes (t)</option>
+                      <option value="Sacs">Sacs</option>
+                      <option value="Cagettes">Cagettes</option>
+                    </select>
+                  </div>
+                  <div className="col-md-4">
+                    <label className="form-label fw-medium">Type de lot <span className="text-danger">*</span></label>
+                    <select className="form-select" value={lotType} onChange={(e) => setLotType(e.target.value as any)} required>
+                      <option value="Agricole">Agricole (Standard)</option>
+                      <option value="Gros">Lot de Gros</option>
+                      <option value="Détail">Vente au détail</option>
+                    </select>
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label fw-medium">Prix unitaire indicatif <span className="text-danger">*</span></label>
+                    <div className="input-group">
+                      <input
+                        type="number"
+                        step="0.01"
+                        className="form-control"
+                        placeholder="Prix"
+                        value={lotPrix}
+                        onChange={(e) => setLotPrix(e.target.value)}
+                        required
+                      />
+                      <select
+                        className="form-select"
+                        style={{ maxWidth: '120px' }}
+                        value={lotDevise}
+                        onChange={(e) => setLotDevise(e.target.value as any)}
+                        required
+                      >
+                        <option value="FCFA">FCFA</option>
+                        <option value="EUR">EUR</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="col-md-6">
+                    <label className="form-label fw-medium">Photos du produit (optionnel)</label>
+                    <input
+                      type="file"
+                      className="form-control"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      onChange={handleLotPhotoChange}
+                    />
+                    {lotPhotos.length > 0 && (
+                      <div className="form-text">{lotPhotos.length} photo(s) sélectionnée(s)</div>
+                    )}
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label fw-medium">Description et spécifications</label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      placeholder="Détails sur la qualité, la méthode de culture, etc."
+                      value={lotDesc}
+                      onChange={(e) => setLotDesc(e.target.value)}
+                    ></textarea>
+                  </div>
+
+                  <div className="col-12 mt-3">
+                    <div className="form-check form-switch">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id="coopVenteDetailCheck"
+                        checked={lotVenteDetail}
+                        onChange={(e) => setLotVenteDetail(e.target.checked)}
+                      />
+                      <label className="form-check-label fw-medium text-success" htmlFor="coopVenteDetailCheck">
+                        Autoriser la vente directe au détail (B2C)
+                      </label>
+                      <div className="form-text">Si cochée, les consommateurs finaux pourront voir et commander ce produit une fois approuvé (ROG-11).</div>
+                    </div>
+                  </div>
+
+                  {!isManager && (
+                    <div className="col-12">
+                      <div className="alert alert-light border small mb-0">
+                        <i className="bi bi-shield-check text-success me-2"></i>
+                        Ce lot sera soumis à l'approbation de l'administration de la coopérative avant d'apparaître sur la marketplace (ROG-16).
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
+
+                <div className="modal-footer px-0 pb-0 mt-4 border-0">
+                  <button type="button" className="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                  <button type="submit" className="btn btn-success px-4" disabled={submittingLot}>
+                    <i className="bi bi-send-fill me-2"></i>
+                    {submittingLot ? 'Envoi...' : isManager ? "Diffuser l'offre" : 'Soumettre pour validation'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>
       </div>
 
       <UserProfileModal user={user} lots={lots} />
-      <LotDetailsModal lot={searchResultLot} user={user} onClose={() => setSearchResultLot(null)} />
     </div>
   );
 };

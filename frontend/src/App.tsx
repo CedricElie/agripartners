@@ -17,6 +17,14 @@ import NetworkPage from './network/NetworkPage';
 interface Lot {
   id_lot: string;
   id_utilisateur?: string;
+  id_cooperative?: string | null;
+  cooperative?: { id_cooperative: string; nom_cooperative: string; localisation_siege?: string } | null;
+  apports?: Array<{
+    id_apport: string;
+    quantite_apportee: number | string;
+    unite_mesure: string;
+    membre?: { id_utilisateur: string; prenom: string; nom: string; localite?: string };
+  }>;
   variete: string;
   quantite_disponible: number;
   unite_mesure: string;
@@ -165,6 +173,9 @@ function App() {
         const mappedLots = data.map((lot: any) => ({
           id_lot: lot.id_lot,
           id_utilisateur: lot.id_utilisateur,
+          id_cooperative: lot.id_cooperative || null,
+          cooperative: lot.cooperative || null,
+          apports: Array.isArray(lot.apports) ? lot.apports : [],
           variete: lot.variete,
           quantite_disponible: typeof lot.quantite_disponible === 'string' ? parseFloat(lot.quantite_disponible) : lot.quantite_disponible,
           unite_mesure: lot.unite_mesure,
@@ -403,6 +414,17 @@ function App() {
   if ((currentPath === '/admin' || currentPath === '/admin/') && user && isAdminUser) {
     return <AdminPage user={user} onLogout={handleLogout} onBack={() => { window.location.href = '/'; }} />;
   }
+  if ((currentPath === '/cooperatives' || currentPath === '/cooperatives/') && user && token) {
+    return (
+      <CooperativeIndex
+        user={user}
+        onLogout={handleLogout}
+        lots={lots}
+        onRefresh={fetchLots}
+        onBack={() => { window.location.href = '/'; }}
+      />
+    );
+  }
   if ((currentPath === '/network' || currentPath === '/network/') && user && token) {
     return (
       <NetworkPage
@@ -612,7 +634,7 @@ function App() {
               </div>
 
               <div className="form-group">
-                <label>Type d'Acteur Coopérative *</label>
+                <label>Profil / Type d'Acteur *</label>
                 <select
                   className="input-field"
                   value={regActorType}
@@ -620,7 +642,6 @@ function App() {
                   required
                 >
                   <option value="Agriculteur">Agriculteur / Producteur [PRD]</option>
-                  <option value="Coopérative">Coopérative Agricole [COOP]</option>
                   <option value="Grossiste">Grossiste / Acheteur B2B [GSS]</option>
                   <option value="Détaillant">Détaillant / Distributeur [DET]</option>
                   <option value="Magasinier">Magasinier / Entrepositeur [MAG]</option>
@@ -629,11 +650,13 @@ function App() {
                   <option value="Transporteur">Transporteur Logistique [TRN]</option>
                   <option value="Expert">Expert Agronome / Qualité [EXP]</option>
                   <option value="Boutique">Boutique Intrants Agricoles [SHOP]</option>
-                  <option value="Banque">Institution Financière / Assurance [FIN]</option>
                   <option value="Prestataire">Loueur de Matériel / Presta [MECH]</option>
                   <option value="Propriétaire">Vendeur / Loueur de Terres [LAND]</option>
                   <option value="Enthousiaste">Enthousiaste / Débutant [NEW]</option>
                 </select>
+                <small style={{ display: 'block', marginTop: '4px', color: '#4B5563', fontSize: '0.78rem' }}>
+                  Pour créer ou rejoindre une coopérative, inscrivez-vous avec votre profil individuel puis accédez à l'espace Coopératives.
+                </small>
               </div>
 
               <div className="form-group">

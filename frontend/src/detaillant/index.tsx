@@ -23,7 +23,7 @@ interface Props {
 }
 
 const DetaillantIndex: React.FC<Props> = (props) => (
-  <AcheteurPage user={props.user} onLogout={props.onLogout} lots={props.lots} config={config} />
+  <AcheteurPage user={props.user} onLogout={props.onLogout} lots={props.lots} onRefresh={props.onRefresh} config={config} />
 );
 
 export default DetaillantIndex;

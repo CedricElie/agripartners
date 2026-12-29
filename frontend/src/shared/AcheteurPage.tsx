@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import UserProfileModal from './UserProfileModal';
 import GlobalSearchBar from './GlobalSearchBar';
 import LotDetailsModal from './LotDetailsModal';
 import NetworkNavAlerts from './NetworkNavAlerts';
+import TrajetDetailsModal from './TrajetDetailsModal';
 
 // ============================================================================
 // TYPES
@@ -30,17 +31,19 @@ interface AcheteurPageProps {
   user: any;
   onLogout: () => void;
   lots: any[];
+  onRefresh?: () => void;
   config: RoleConfig;
 }
 
 // ============================================================================
 // COMPOSANT
 // ============================================================================
-const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, config }) => {
+const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, onRefresh, config }) => {
   const [biddingLot, setBiddingLot] = useState<any | null>(null);
   const [bidAmount, setBidAmount] = useState('');
   const [bidQuantity, setBidQuantity] = useState('');
   const [searchResultLot, setSearchResultLot] = useState<any | null>(null);
+  const [selectedTrajet, setSelectedTrajet] = useState<any | null>(null);
   const [notification, setNotification] = useState<{ msg: string; ok: boolean } | null>(null);
 
   // Mes Offres (bids soumises par l'acheteur)
@@ -49,9 +52,34 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [activeTab, setActiveTab] = useState<'marketplace' | 'mesbids' | 'commandes'>('marketplace');
+  const activeChatBidRef = useRef<any | null>(null);
+
+  useEffect(() => {
+    activeChatBidRef.current = activeChatBid;
+  }, [activeChatBid]);
 
   // Mes Commandes (OP-07/OP-08)
   const [mesCommandes, setMesCommandes] = useState<any[]>([]);
+  const [highlightedCommandeId, setHighlightedCommandeId] = useState<string | null>(null);
+  const [confirmingReceptionId, setConfirmingReceptionId] = useState<string | null>(null);
+
+  // Incident modal (OP-08 RS-08.2)
+  const [incidentCmd, setIncidentCmd] = useState<any | null>(null);
+  const [incidentMotif, setIncidentMotif] = useState('');
+  const [incidentSubmitting, setIncidentSubmitting] = useState(false);
+
+  // Republish received lot for B2C retail (Détaillant / Grossiste)
+  const [retailCmd, setRetailCmd] = useState<any | null>(null);
+  const [retailForm, setRetailForm] = useState({
+    variete: '',
+    quantite_disponible: '',
+    unite_mesure: 'Kg',
+    prix_unitaire: '',
+    devise: 'FCFA',
+    description: '',
+    photoUrl: ''
+  });
+  const [retailSubmitting, setRetailSubmitting] = useState(false);
 
   // Notation (OP-08 RS-08.3)
   const [ratingTarget, setRatingTarget] = useState<any | null>(null);
@@ -99,18 +127,175 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
   // Ouvrir le chat d'un bid
   const openChat = (bid: any) => {
     setActiveChatBid(bid);
+    activeChatBidRef.current = bid;
     setChatMessages(bid.messages || []);
-    // Rafraîchir les messages
     const token = localStorage.getItem('agp_token');
     if (token) {
       fetch(`/api/bids/${bid.id_bid}/messages`, {
         headers: { Authorization: `Bearer ${token}` }
       })
-        .then(res => res.ok ? res.json() : [])
-        .then(data => setChatMessages(data))
+        .then(res => (res.ok ? res.json() : []))
+        .then(data => {
+          if (Array.isArray(data)) setChatMessages(data);
+        })
         .catch(() => {});
     }
   };
+
+  // Real-time WebSocket sync for bid chat & status updates (zero page refresh)
+  useEffect(() => {
+    const token = localStorage.getItem('agp_token');
+    if (!token) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'AUTH', token }));
+    };
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'BID_MESSAGE' && data.message) {
+          if (activeChatBidRef.current?.id_bid === data.id_bid) {
+            setChatMessages((prev) => {
+              if (prev.some((m) => m.id_message === data.message.id_message)) return prev;
+              return [...prev, data.message];
+            });
+          }
+          fetchMyBids();
+        } else if (data.type === 'BID_STATUS') {
+          fetchMyBids();
+          if (activeChatBidRef.current?.id_bid === data.id_bid && data.statut_bid) {
+            setActiveChatBid((prev: any) => (prev ? { ...prev, statut_bid: data.statut_bid } : prev));
+          }
+        } else if (
+          data.type === 'TRANSPORT_NEW' ||
+          data.type === 'TRANSPORT_CANDIDATURE' ||
+          data.type === 'TRANSPORT_ASSIGNED' ||
+          data.type === 'TRANSPORT_DELIVERED' ||
+          data.type === 'COMMANDE_CONFIRM' ||
+          data.type === 'COMMANDE_CLOSED' ||
+          data.type === 'COMMANDE_INCIDENT' ||
+          data.type === 'EVALUATION_NEW'
+        ) {
+          fetchCommandes();
+        }
+      } catch {
+        // ignore malformed frames
+      }
+    };
+    return () => ws.close();
+  }, []);
+
+  // Lightweight 3s fallback sync while activeChatBid is open
+  useEffect(() => {
+    if (!activeChatBid) return;
+    const bidId = activeChatBid.id_bid;
+    const timer = setInterval(() => {
+      const token = localStorage.getItem('agp_token');
+      if (!token) return;
+      fetch(`/api/bids/${bidId}/messages`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((msgs) => {
+          if (Array.isArray(msgs)) setChatMessages(msgs);
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [activeChatBid]);
+
+  // Deep-link / clickable notification handler: switch to Mes Offres & open that bid chat
+  useEffect(() => {
+    const openByBidId = (bidId: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(bidId)) return;
+      const token = localStorage.getItem('agp_token');
+      if (!token) return;
+      fetch(`/api/bids/${encodeURIComponent(bidId)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((bid) => {
+          if (bid && bid.id_bid) {
+            setActiveTab('mesbids');
+            openChat(bid);
+            fetchMyBids();
+          }
+        })
+        .catch(() => {});
+    };
+
+    const urlBid = new URLSearchParams(window.location.search).get('bid');
+    if (urlBid) {
+      openByBidId(urlBid);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.id_bid) openByBidId(detail.id_bid);
+    };
+    window.addEventListener('agp:open-bid', handler);
+    return () => window.removeEventListener('agp:open-bid', handler);
+  }, []);
+
+  // Deep-link / clickable notification handler: switch to Mes Commandes & open transport offer details
+  useEffect(() => {
+    const openByTrajetId = (trajetId: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(trajetId)) return;
+      const token = localStorage.getItem('agp_token');
+      if (!token) return;
+      fetch(`/api/trajets/${encodeURIComponent(trajetId)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((trajet) => {
+          if (trajet && trajet.id_trajet) {
+            setActiveTab('commandes');
+            setSelectedTrajet(trajet);
+            fetchCommandes();
+          }
+        })
+        .catch(() => {});
+    };
+
+    const urlTrajet = new URLSearchParams(window.location.search).get('trajet');
+    if (urlTrajet) {
+      openByTrajetId(urlTrajet);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.id_trajet) openByTrajetId(detail.id_trajet);
+    };
+    window.addEventListener('agp:open-trajet', handler);
+    return () => window.removeEventListener('agp:open-trajet', handler);
+  }, []);
+
+  // Deep-link / clickable notification handler: switch to Mes Commandes & highlight that order
+  useEffect(() => {
+    const openByCommandeId = (commandeId: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(commandeId)) return;
+      setActiveTab('commandes');
+      setHighlightedCommandeId(commandeId);
+      fetchCommandes();
+      setTimeout(() => setHighlightedCommandeId(null), 6000);
+    };
+
+    const urlCmd = new URLSearchParams(window.location.search).get('commande');
+    if (urlCmd) {
+      openByCommandeId(urlCmd);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail?.id_commande) openByCommandeId(detail.id_commande);
+    };
+    window.addEventListener('agp:open-commande', handler);
+    return () => window.removeEventListener('agp:open-commande', handler);
+  }, []);
 
   // Envoyer un message chat dans un bid
   const sendChatMessage = (e: React.FormEvent) => {
@@ -125,10 +310,13 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
       },
       body: JSON.stringify({ contenu_texte: chatInput.trim() })
     })
-      .then(res => res.ok ? res.json() : null)
+      .then(res => (res.ok ? res.json() : null))
       .then(msg => {
         if (msg) {
-          setChatMessages(prev => [...prev, msg]);
+          setChatMessages(prev => {
+            if (prev.some((m) => m.id_message === msg.id_message)) return prev;
+            return [...prev, msg];
+          });
           setChatInput('');
         }
       })
@@ -152,11 +340,10 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
       .catch(() => setMesCommandes([]));
   };
 
-  // OP-08: Double Confirmation — Acheteur confirme réception + paiement
+  // OP-08: Double Confirmation — Acheteur confirme la réception physique (sans gestion financière)
   const confirmAcheteur = (commandeId: string) => {
-    if (!confirm('Confirmez-vous avoir reçu les produits et effectué le paiement ?')) return;
     const token = localStorage.getItem('agp_token');
-    fetch(`/api/commandes/${commandeId}/confirm-acheteur`, {
+    fetch(`/api/commandes/${encodeURIComponent(commandeId)}/confirm-acheteur`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -169,21 +356,107 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
         return data;
       })
       .then(data => {
-        showNotif(`✅ ${data.message}`);
+        setConfirmingReceptionId(null);
+        showNotif(data.message || 'Confirmation de réception enregistrée.');
         fetchCommandes();
       })
-      .catch(err => showNotif(`❌ ${err.message}`, false));
+      .catch(err => showNotif(err.message || 'Erreur lors de la confirmation.', false));
   };
 
-  // Rating modal helpers (OP-08 RS-08.3)
-  const openRatingModal = (targetUser: any, commandeId: string) => {
-    setRatingTarget(targetUser);
+  // OP-08 RS-08.2: Signaler un incident de livraison / non-conformité
+  const submitIncident = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!incidentCmd || incidentMotif.trim().length < 5 || incidentSubmitting) return;
+    setIncidentSubmitting(true);
+    const token = localStorage.getItem('agp_token');
+    fetch(`/api/commandes/${encodeURIComponent(incidentCmd.id_commande)}/incident`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ motif: incidentMotif.trim() })
+    })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur');
+        return data;
+      })
+      .then(data => {
+        showNotif(data.message || 'Incident enregistré et notifié aux partenaires.');
+        setIncidentCmd(null);
+        setIncidentMotif('');
+        fetchCommandes();
+      })
+      .catch(err => showNotif(err.message || 'Erreur lors du signalement.', false))
+      .finally(() => setIncidentSubmitting(false));
+  };
+
+  // Remise en vente au détail (B2C) depuis une commande clôturée
+  const openRetailPublishModal = (cmd: any) => {
+    const comp = cmd.compositions?.[0];
+    const lot = comp?.lot;
+    const vendeur = lot?.proprietaire;
+    const photoUrl = lot?.photos?.[0]?.chemin_url || '';
+    const dateStr = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    setRetailCmd(cmd);
+    setRetailForm({
+      variete: lot?.variete || '',
+      quantite_disponible: comp ? String(Number(comp.quantite_commandee)) : '',
+      unite_mesure: lot?.unite_mesure || 'Kg',
+      prix_unitaire: comp ? String(Number(comp.prix_unitaire_facture)) : '',
+      devise: cmd.devise || 'FCFA',
+      description: `Produit réceptionné le ${dateStr}${vendeur ? ` — Origine : ${vendeur.prenom} ${vendeur.nom}${vendeur.localite ? ` (${vendeur.localite})` : ''}` : ''}. Disponible en vente au détail.`,
+      photoUrl
+    });
+  };
+
+  const submitRetailPublish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!retailCmd || retailSubmitting) return;
+    setRetailSubmitting(true);
+    const token = localStorage.getItem('agp_token');
+    fetch('/api/lots', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({
+        variete: retailForm.variete.trim(),
+        quantite_disponible: parseFloat(retailForm.quantite_disponible),
+        unite_mesure: retailForm.unite_mesure,
+        prix_unitaire: parseFloat(retailForm.prix_unitaire),
+        devise: retailForm.devise,
+        type_lot: 'Détail',
+        vente_au_detail: true,
+        description: retailForm.description.trim(),
+        photos: retailForm.photoUrl ? [retailForm.photoUrl] : []
+      })
+    })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur lors de la publication');
+        return data;
+      })
+      .then(() => {
+        showNotif('Offre publiée en vente au détail (B2C) avec succès ! Les consommateurs finaux peuvent désormais la consulter.');
+        setRetailCmd(null);
+        if (onRefresh) onRefresh();
+      })
+      .catch(err => showNotif(err.message || 'Impossible de publier en vente au détail.', false))
+      .finally(() => setRetailSubmitting(false));
+  };
+
+  // Rating modal helpers (OP-08 RS-08.3 — Producteur & Transporteur)
+  const openRatingModal = (targetUser: any, commandeId: string, roleLabel?: string) => {
+    setRatingTarget({ ...targetUser, roleLabel: roleLabel || targetUser.type_acteur });
     setRatingCommandeId(commandeId);
     setRatingNote(5);
     setRatingComment('');
     const bs = (window as any).bootstrap;
     const el = document.getElementById('acheteurRatingModal');
-    if (el) new bs.Modal(el).show();
+    if (el) bs.Modal.getOrCreateInstance(el).show();
   };
 
   const submitRating = (e: React.FormEvent) => {
@@ -209,13 +482,14 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
         return data;
       })
       .then(() => {
-        showNotif('⭐ Merci pour votre évaluation !');
+        showNotif('Merci pour votre évaluation !');
         const bs = (window as any).bootstrap;
         const el = document.getElementById('acheteurRatingModal');
         if (el) { const inst = bs.Modal.getInstance(el); if (inst) inst.hide(); }
         setRatingTarget(null);
+        fetchCommandes();
       })
-      .catch(err => showNotif(`❌ ${err.message}`, false));
+      .catch(err => showNotif(err.message || 'Erreur lors de la notation.', false));
   };
 
   // ============================================================================
@@ -596,21 +870,68 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                           <span><i className="bi bi-geo-alt me-1"></i>{lot.localisation}</span>
                         </div>
 
-                        {/* Producteur */}
-                        {lot.proprietaire && (
+                        {/* Vendeur : Offre collective Coopérative vs Offre individuelle Producteur */}
+                        {lot.cooperative ? (
+                          <div
+                            className="p-2 small"
+                            style={{
+                              borderRadius: '6px',
+                              backgroundColor: '#F5F6F4',
+                              borderLeft: '3px solid #1B4332'
+                            }}
+                          >
+                            <div className="d-flex justify-content-between align-items-center">
+                              <strong style={{ color: '#1B4332' }}>
+                                <i className="bi bi-diagram-3-fill me-1"></i>
+                                {lot.cooperative.nom_cooperative}
+                              </strong>
+                              <span className="badge text-white" style={{ backgroundColor: '#1B4332', fontSize: '0.65rem', borderRadius: '4px' }}>
+                                Lot collectif
+                              </span>
+                            </div>
+                            <span className="text-muted d-block mt-1" style={{ fontSize: '0.72rem' }}>
+                              {lot.apports && lot.apports.length > 0 ? (
+                                <>
+                                  <i className="bi bi-people-fill me-1"></i>
+                                  {lot.apports.length} producteur(s) contributeur(s) validé(s)
+                                </>
+                              ) : (
+                                <>
+                                  <i className="bi bi-person-check me-1"></i>
+                                  Publié via {lot.proprietaire?.prenom} {lot.proprietaire?.nom}
+                                </>
+                              )}
+                              {lot.cooperative.localisation_siege ? ` • ${lot.cooperative.localisation_siege}` : ''}
+                            </span>
+                          </div>
+                        ) : lot.proprietaire ? (
                           <div className="bg-light rounded-3 p-2 small">
-                            <i
-                              className="bi bi-person-badge-fill me-1"
-                              style={{ color: config.brandColor }}
-                            ></i>
-                            <strong>{lot.proprietaire.prenom} {lot.proprietaire.nom}</strong>
+                            <div className="d-flex flex-wrap justify-content-between align-items-center gap-1">
+                              <span>
+                                <i
+                                  className="bi bi-person-badge-fill me-1"
+                                  style={{ color: config.brandColor }}
+                                ></i>
+                                <strong>{lot.proprietaire.prenom} {lot.proprietaire.nom}</strong>
+                              </span>
+                              {Array.isArray(lot.proprietaire.adhesions) && lot.proprietaire.adhesions.length > 0 && (
+                                <span
+                                  className="badge border text-dark bg-white"
+                                  style={{ fontSize: '0.66rem', borderRadius: '4px' }}
+                                  title="Producteur individuel membre d'une coopérative"
+                                >
+                                  <i className="bi bi-diagram-3 me-1 text-success"></i>
+                                  Membre de {lot.proprietaire.adhesions[0]?.cooperative?.nom_cooperative}
+                                </span>
+                              )}
+                            </div>
                             <span className="text-muted ms-1 d-block" style={{ fontSize: '0.7rem' }}>
                               <i className="bi bi-telephone me-1"></i>{lot.proprietaire.telephone || 'N/A'}
                               &nbsp;•&nbsp;
                               <i className="bi bi-geo-alt me-1"></i>{lot.proprietaire.localite || 'N/A'}
                             </span>
                           </div>
-                        )}
+                        ) : null}
                       </div>
 
                       {/* Compteur de Bids en cours */}
@@ -882,16 +1203,33 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                     const vendeur = lot?.proprietaire;
                     const photo = lot?.photos?.[0]?.chemin_url;
                     const statusMap: Record<string, { color: string; icon: string; label: string }> = {
-                      'Initiée': { color: '#f59e0b', icon: 'bi-hourglass-split', label: 'En attente de confirmation' },
-                      'Confirmée': { color: '#3b82f6', icon: 'bi-check2-circle', label: 'Confirmée' },
-                      'Livrée & Payée': { color: '#1b4332', icon: 'bi-check-circle-fill', label: 'Livrée & Payée' },
-                      'Clôturée': { color: '#1b4332', icon: 'bi-check-circle-fill', label: 'Clôturée' },
-                      'En litige': { color: '#ef4444', icon: 'bi-exclamation-triangle-fill', label: 'En litige' }
+                      'Initiée': { color: '#A16207', icon: 'bi-hourglass-split', label: 'En attente de confirmation' },
+                      'Confirmée': { color: '#1F2937', icon: 'bi-check2-circle', label: 'Confirmée' },
+                      'Livrée & Payée': { color: '#1B4332', icon: 'bi-check-circle-fill', label: 'Livrée & Clôturée' },
+                      'Clôturée': { color: '#1B4332', icon: 'bi-check-circle-fill', label: 'Livrée & Clôturée' },
+                      'En litige': { color: '#991B1B', icon: 'bi-exclamation-triangle-fill', label: 'Incident signalé' }
                     };
                     const st = statusMap[cmd.statut_commande] || { color: '#6b7280', icon: 'bi-question-circle', label: cmd.statut_commande };
+                    const isClosed = cmd.statut_commande === 'Clôturée' || cmd.statut_commande === 'Livrée & Payée';
+                    const buyerAlreadyConfirmed = cmd.transaction?.statut_confirmation === "Confirmé par l'acheteur";
+                    const vendorAlreadyConfirmed = cmd.transaction?.statut_confirmation === 'Confirmé par le vendeur';
+                    const transporterOwner = cmd.trajet?.vehicule?.proprietaire;
+                    const myEvals = Array.isArray(cmd.evaluations)
+                      ? cmd.evaluations.filter((ev: any) => ev.id_auteur === user.id_utilisateur)
+                      : [];
+                    const ratedVendor = vendeur && myEvals.some((ev: any) => ev.id_cible === vendeur.id_utilisateur);
+                    const ratedTransporter = transporterOwner && myEvals.some((ev: any) => ev.id_cible === transporterOwner.id_utilisateur);
+                    const canRepublishRetail = isClosed && (user.type_acteur === 'Détaillant' || user.type_acteur === 'Grossiste');
+                    const isHighlighted = highlightedCommandeId === cmd.id_commande;
                     return (
-                      <div className="col-md-6 col-lg-4 mb-4" key={`cmd-${idx}`}>
-                        <div className="card border-0 shadow-sm rounded-4 h-100 overflow-hidden">
+                      <div className="col-md-6 col-lg-4 mb-4" key={`cmd-${cmd.id_commande || idx}`}>
+                        <div
+                          className="card shadow-sm h-100 overflow-hidden"
+                          style={{
+                            borderRadius: '8px',
+                            border: isHighlighted ? '2px solid #A16207' : '1px solid #E5E7EB'
+                          }}
+                        >
                           {photo && <img src={photo} className="card-img-top" alt="" style={{ height: '140px', objectFit: 'cover' }} />}
                           <div className="card-body">
                             {/* Header: Variete + Status */}
@@ -966,19 +1304,116 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                           {/* Footer: Action Buttons */}
                           <div className="card-footer bg-white border-0 p-3 pt-0">
                             <div className="d-flex flex-column gap-2">
-                              {cmd.statut_commande === 'Initiée' && (
-                                <button className="btn btn-sm w-100 rounded-pill fw-bold" style={{ backgroundColor: config.brandColor, color: '#fff' }} onClick={() => confirmAcheteur(cmd.id_commande)}>
-                                  <i className="bi bi-check-circle me-1"></i>Confirmer réception & paiement
-                                </button>
+                              {cmd.statut_commande === 'Initiée' && buyerAlreadyConfirmed && (
+                                <div className="alert alert-light border py-2 px-2 mb-0 small text-center" style={{ borderRadius: '5px' }}>
+                                  <i className="bi bi-hourglass-split text-warning me-1"></i>
+                                  Réception confirmée — en attente de la confirmation du producteur.
+                                </div>
                               )}
-                              {!cmd.trajet && (
-                                <button className="btn btn-sm w-100 rounded-pill fw-bold btn-outline-dark" onClick={() => openTransportModal(cmd)}>
+                              {cmd.statut_commande === 'Initiée' && vendorAlreadyConfirmed && (
+                                <div className="small fw-semibold px-2 py-1 text-center" style={{ backgroundColor: '#FEF3C7', color: '#92400E', borderRadius: '5px' }}>
+                                  <i className="bi bi-info-circle me-1"></i>Le producteur a confirmé la remise — confirmez votre réception.
+                                </div>
+                              )}
+                              {cmd.statut_commande === 'Initiée' && !buyerAlreadyConfirmed && (
+                                confirmingReceptionId === cmd.id_commande ? (
+                                  <div className="p-2 border" style={{ borderRadius: '6px', backgroundColor: '#F5F6F4', borderColor: '#1B4332' }}>
+                                    <div className="small fw-semibold mb-2" style={{ color: '#1F2937' }}>
+                                      Confirmer la réception physique des produits ?
+                                    </div>
+                                    <div className="d-flex gap-2">
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-light border flex-fill fw-semibold"
+                                        style={{ borderRadius: '5px' }}
+                                        onClick={() => setConfirmingReceptionId(null)}
+                                      >
+                                        Annuler
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm text-white flex-fill fw-semibold"
+                                        style={{ backgroundColor: '#1B4332', borderRadius: '5px' }}
+                                        onClick={() => confirmAcheteur(cmd.id_commande)}
+                                      >
+                                        Confirmer
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm w-100 fw-semibold"
+                                    style={{ backgroundColor: config.brandColor, color: '#fff', borderRadius: '5px' }}
+                                    onClick={() => setConfirmingReceptionId(cmd.id_commande)}
+                                  >
+                                    <i className="bi bi-check-circle me-1"></i>Confirmer la réception
+                                  </button>
+                                )
+                              )}
+                              {!cmd.trajet && !isClosed && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm w-100 fw-semibold btn-outline-dark"
+                                  style={{ borderRadius: '5px' }}
+                                  onClick={() => openTransportModal(cmd)}
+                                >
                                   <i className="bi bi-truck me-1"></i>Lancer une offre de transport
                                 </button>
                               )}
-                              {(cmd.statut_commande === 'Livrée & Payée' || cmd.statut_commande === 'Clôturée') && vendeur && (
-                                <button className="btn btn-outline-warning btn-sm w-100 rounded-pill fw-bold" onClick={() => openRatingModal(vendeur, cmd.id_commande)}>
-                                  <i className="bi bi-star-fill me-1"></i>Noter le producteur
+                              {!isClosed && cmd.statut_commande !== 'En litige' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm w-100 fw-semibold btn-outline-danger"
+                                  style={{ borderRadius: '5px' }}
+                                  onClick={() => {
+                                    setIncidentCmd(cmd);
+                                    setIncidentMotif('');
+                                  }}
+                                >
+                                  <i className="bi bi-exclamation-triangle me-1"></i>Signaler un incident
+                                </button>
+                              )}
+                              {isClosed && vendeur && (
+                                ratedVendor ? (
+                                  <div className="small text-center text-muted fw-semibold py-1 border" style={{ borderRadius: '5px', backgroundColor: '#F5F6F4' }}>
+                                    <i className="bi bi-check2-circle text-success me-1"></i>Producteur déjà noté
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-warning btn-sm w-100 fw-semibold"
+                                    style={{ borderRadius: '5px' }}
+                                    onClick={() => openRatingModal(vendeur, cmd.id_commande, 'Producteur')}
+                                  >
+                                    <i className="bi bi-star-fill me-1"></i>Noter le producteur
+                                  </button>
+                                )
+                              )}
+                              {isClosed && transporterOwner && (
+                                ratedTransporter ? (
+                                  <div className="small text-center text-muted fw-semibold py-1 border" style={{ borderRadius: '5px', backgroundColor: '#F5F6F4' }}>
+                                    <i className="bi bi-check2-circle text-success me-1"></i>Transporteur déjà noté
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-dark btn-sm w-100 fw-semibold"
+                                    style={{ borderRadius: '5px' }}
+                                    onClick={() => openRatingModal(transporterOwner, cmd.id_commande, 'Transporteur')}
+                                  >
+                                    <i className="bi bi-truck me-1"></i>Noter le transporteur
+                                  </button>
+                                )
+                              )}
+                              {canRepublishRetail && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm w-100 text-white fw-semibold"
+                                  style={{ backgroundColor: '#1B4332', borderRadius: '5px' }}
+                                  onClick={() => openRetailPublishModal(cmd)}
+                                >
+                                  <i className="bi bi-shop-window me-1"></i>Publier en vente au détail (B2C)
                                 </button>
                               )}
                             </div>
@@ -1119,7 +1554,10 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
         <div className="modal-dialog modal-dialog-centered">
           <div className="modal-content border-0 shadow rounded-4">
             <div className="modal-header border-0 text-white" style={{ backgroundColor: config.brandColor }}>
-              <h5 className="modal-title fw-bold"><i className="bi bi-star-fill me-2"></i>Noter le producteur</h5>
+              <h5 className="modal-title fw-bold">
+                <i className="bi bi-star-fill me-2"></i>
+                Noter {ratingTarget?.roleLabel === 'Transporteur' ? 'le transporteur' : 'le producteur'}
+              </h5>
               <button type="button" className="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form onSubmit={submitRating}>
@@ -1127,7 +1565,7 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
                 {ratingTarget && (
                   <div className="text-center mb-3">
                     <div className="fw-bold">{ratingTarget.prenom} {ratingTarget.nom}</div>
-                    <div className="text-muted small">{ratingTarget.type_acteur}</div>
+                    <div className="text-muted small">{ratingTarget.roleLabel || ratingTarget.type_acteur}</div>
                   </div>
                 )}
                 <div className="text-center mb-3">
@@ -1313,6 +1751,173 @@ const AcheteurPage: React.FC<AcheteurPageProps> = ({ user, onLogout, lots, confi
 
       {/* MODAL DETAILS LOT (Recherche) */}
       <LotDetailsModal lot={searchResultLot} user={user} onClose={() => setSearchResultLot(null)} />
+
+      {/* MODAL DETAILS OFFRE TRANSPORT */}
+      <TrajetDetailsModal
+        trajet={selectedTrajet}
+        user={user}
+        onClose={() => setSelectedTrajet(null)}
+        onAssignTransporter={assignTransporter}
+      />
+
+      {/* MODAL SIGNALER UN INCIDENT (OP-08 RS-08.2) */}
+      {incidentCmd && (
+        <div
+          className="modal d-block"
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          style={{ backgroundColor: 'rgba(17, 24, 39, 0.55)', zIndex: 2060 }}
+          onClick={(e) => { if (e.target === e.currentTarget && !incidentSubmitting) setIncidentCmd(null); }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '8px', overflow: 'hidden' }}>
+              <div className="modal-header border-0 text-white" style={{ backgroundColor: '#991B1B' }}>
+                <h5 className="modal-title fw-bold mb-0">
+                  <i className="bi bi-exclamation-triangle-fill me-2"></i>Signaler un incident de livraison
+                </h5>
+                <button type="button" className="btn-close btn-close-white" disabled={incidentSubmitting} onClick={() => setIncidentCmd(null)}></button>
+              </div>
+              <form onSubmit={submitIncident}>
+                <div className="modal-body p-4">
+                  <div className="p-2 px-3 mb-3 small" style={{ backgroundColor: '#F5F6F4', borderRadius: '6px' }}>
+                    <strong>{incidentCmd.compositions?.[0]?.lot?.variete || 'Commande'}</strong> — {Number(incidentCmd.montant_total).toLocaleString()} {incidentCmd.devise}
+                  </div>
+                  <label className="form-label fw-semibold small">
+                    Décrivez le problème constaté (qualité, quantité manquante, retard, avarie…) <span className="text-danger">*</span>
+                  </label>
+                  <textarea
+                    className="form-control"
+                    style={{ borderRadius: '5px' }}
+                    rows={4}
+                    minLength={5}
+                    maxLength={1000}
+                    required
+                    placeholder="Ex : 2 sacs endommagés à la livraison, poids inférieur à la quantité convenue…"
+                    value={incidentMotif}
+                    onChange={(e) => setIncidentMotif(e.target.value)}
+                  />
+                  <div className="form-text">
+                    Le producteur et le transporteur (le cas échéant) seront immédiatement notifiés.
+                  </div>
+                </div>
+                <div className="modal-footer border-top" style={{ backgroundColor: '#F5F6F4' }}>
+                  <button type="button" className="btn btn-light btn-sm border fw-semibold" style={{ borderRadius: '5px' }} disabled={incidentSubmitting} onClick={() => setIncidentCmd(null)}>
+                    Annuler
+                  </button>
+                  <button type="submit" className="btn btn-danger btn-sm fw-semibold" style={{ borderRadius: '5px' }} disabled={incidentSubmitting || incidentMotif.trim().length < 5}>
+                    {incidentSubmitting ? 'Envoi…' : "Envoyer le signalement"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PUBLIER EN VENTE AU DÉTAIL (B2C) DEPUIS COMMANDE CLÔTURÉE */}
+      {retailCmd && (
+        <div
+          className="modal d-block"
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          style={{ backgroundColor: 'rgba(17, 24, 39, 0.55)', zIndex: 2060 }}
+          onClick={(e) => { if (e.target === e.currentTarget && !retailSubmitting) setRetailCmd(null); }}
+        >
+          <div className="modal-dialog modal-lg modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '8px', overflow: 'hidden' }}>
+              <div className="modal-header border-0 text-white" style={{ backgroundColor: '#1B4332' }}>
+                <div>
+                  <h5 className="modal-title fw-bold mb-0">
+                    <i className="bi bi-shop-window me-2"></i>Publier en vente au détail (B2C)
+                  </h5>
+                  <small style={{ opacity: 0.85 }}>Mettre ce lot réceptionné à disposition des consommateurs finaux</small>
+                </div>
+                <button type="button" className="btn-close btn-close-white" disabled={retailSubmitting} onClick={() => setRetailCmd(null)}></button>
+              </div>
+              <form onSubmit={submitRetailPublish}>
+                <div className="modal-body p-4">
+                  <div className="row g-3">
+                    <div className="col-md-8">
+                      <label className="form-label fw-semibold small">Produit / Variété <span className="text-danger">*</span></label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        style={{ borderRadius: '5px' }}
+                        value={retailForm.variete}
+                        onChange={(e) => setRetailForm((prev) => ({ ...prev, variete: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label fw-semibold small">Unité <span className="text-danger">*</span></label>
+                      <select
+                        className="form-select"
+                        style={{ borderRadius: '5px' }}
+                        value={retailForm.unite_mesure}
+                        onChange={(e) => setRetailForm((prev) => ({ ...prev, unite_mesure: e.target.value }))}
+                      >
+                        <option value="Kg">Kilogrammes (Kg)</option>
+                        <option value="Sacs">Sacs</option>
+                        <option value="Cagettes">Cagettes</option>
+                        <option value="Tonnes">Tonnes</option>
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label fw-semibold small">Quantité mise en vente <span className="text-danger">*</span></label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        style={{ borderRadius: '5px' }}
+                        min="1"
+                        step="any"
+                        value={retailForm.quantite_disponible}
+                        onChange={(e) => setRetailForm((prev) => ({ ...prev, quantite_disponible: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label fw-semibold small">Prix unitaire de détail ({retailForm.devise}) <span className="text-danger">*</span></label>
+                      <div className="input-group">
+                        <input
+                          type="number"
+                          className="form-control"
+                          style={{ borderRadius: '5px 0 0 5px' }}
+                          min="1"
+                          step="any"
+                          value={retailForm.prix_unitaire}
+                          onChange={(e) => setRetailForm((prev) => ({ ...prev, prix_unitaire: e.target.value }))}
+                          required
+                        />
+                        <span className="input-group-text fw-semibold">{retailForm.devise}</span>
+                      </div>
+                    </div>
+                    <div className="col-12">
+                      <label className="form-label fw-semibold small">Description & traçabilité</label>
+                      <textarea
+                        className="form-control"
+                        style={{ borderRadius: '5px' }}
+                        rows={3}
+                        value={retailForm.description}
+                        onChange={(e) => setRetailForm((prev) => ({ ...prev, description: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer border-top" style={{ backgroundColor: '#F5F6F4' }}>
+                  <button type="button" className="btn btn-light btn-sm border fw-semibold" style={{ borderRadius: '5px' }} disabled={retailSubmitting} onClick={() => setRetailCmd(null)}>
+                    Annuler
+                  </button>
+                  <button type="submit" className="btn btn-sm text-white fw-semibold px-4" style={{ backgroundColor: '#1B4332', borderRadius: '5px' }} disabled={retailSubmitting}>
+                    {retailSubmitting ? 'Publication…' : 'Publier en vente au détail'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

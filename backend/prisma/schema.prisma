@@ -57,6 +57,14 @@ model Utilisateur {
   communautesCreees     Communaute[] @relation("CommunauteCreateur")
   adhesionsCommunautes  MembreCommunaute[]
   publicationsCommunaute PublicationCommunaute[]
+  cooperativesCreees    Cooperative[] @relation("CooperativeCreateur")
+  invitationsCoopEmises Adherer[] @relation("AdhererInvitePar")
+  lotsValidesCoop       LotProduit[] @relation("LotValidePar")
+  apportsDeclares       ApportMembre[] @relation("ApportUtilisateur")
+  apportsValides        ApportMembre[] @relation("ApportValidePar")
+  activitesCoopCreees   ActiviteCooperative[] @relation("ActiviteAuteur")
+  activitesCoopValidees ActiviteCooperative[] @relation("ActiviteValidePar")
+  notifications         Notification[]
 
   @@map("utilisateur")
 }
@@ -66,14 +74,20 @@ model Utilisateur {
 // =============================================================================
 model Cooperative {
   id_cooperative     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_createur        String?   @db.Uuid
   nom_cooperative    String    @unique @db.VarChar(150)
   description        String?   @db.Text
+  filiere_principale String?   @db.VarChar(100)
   localisation_siege String    @db.VarChar(255)
   date_creation      DateTime  @default(now()) @db.Timestamp(6)
 
   // Relations
+  createur           Utilisateur? @relation("CooperativeCreateur", fields: [id_createur], references: [id_utilisateur], onDelete: SetNull)
   adherents          Adherer[]
   abonnes            AbonnementReseau[]
+  lots               LotProduit[]
+  apports            ApportMembre[]
+  activites          ActiviteCooperative[]
 
   @@map("cooperative")
 }
@@ -82,13 +96,18 @@ model Cooperative {
 // 3. Model : Adherer (Table associative N:N Utilisateur <-> Coopérative)
 // =============================================================================
 model Adherer {
-  id_utilisateur String   @db.Uuid
-  id_cooperative String   @db.Uuid
-  date_adhesion  DateTime @default(now()) @db.Date
+  id_utilisateur  String    @db.Uuid
+  id_cooperative  String    @db.Uuid
+  role_coop       String    @default("Membre") @db.VarChar(20)
+  statut_adhesion String    @default("Invité") @db.VarChar(20)
+  invite_par      String?   @db.Uuid
+  date_adhesion   DateTime  @default(now()) @db.Date
+  date_validation DateTime? @db.Timestamp(6)
 
   // Relations
-  utilisateur   Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
-  cooperative   Cooperative @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: Cascade)
+  utilisateur     Utilisateur  @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  cooperative     Cooperative  @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: Cascade)
+  inviteur        Utilisateur? @relation("AdhererInvitePar", fields: [invite_par], references: [id_utilisateur], onDelete: SetNull)
 
   @@id([id_utilisateur, id_cooperative])
   @@map("adherer")
@@ -122,6 +141,7 @@ model Vehicule {
 model LotProduit {
   id_lot                       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
   id_utilisateur               String    @db.Uuid
+  id_cooperative               String?   @db.Uuid
   variete                      String    @db.VarChar(100)
   date_recolte                 DateTime? @db.Date
   quantite_disponible          Decimal   @db.Decimal(12, 2)
@@ -130,6 +150,10 @@ model LotProduit {
   devise                       String    @db.VarChar(5)
   type_lot                     String    @db.VarChar(30)
   statut_lot                   String    @default("Disponible") @db.VarChar(20)
+  statut_validation_coop       String?   @db.VarChar(20)
+  valide_par                   String?   @db.Uuid
+  date_validation_coop         DateTime? @db.Timestamp(6)
+  motif_rejet_coop             String?   @db.VarChar(300)
   description                  String?   @db.Text
   vente_au_detail              Boolean   @default(false)
   qr_code_unique               String    @unique @db.VarChar(255)
@@ -138,13 +162,16 @@ model LotProduit {
   localisation_stock_longitude Decimal   @db.Decimal(9, 6)
 
   // Relations
-  proprietaire                 Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  proprietaire                 Utilisateur  @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  cooperative                  Cooperative? @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: SetNull)
+  validateurCoop               Utilisateur? @relation("LotValidePar", fields: [valide_par], references: [id_utilisateur], onDelete: SetNull)
   photos                       PhotoProduit[]
   certificat                   Certificat?
   compositions                 Composer[]
   stocks                       Stocker[]
   assurance                    Assurance?
   bids                         Bid[]
+  apports                      ApportMembre[]
 
   @@map("lot_produit")
 }
@@ -601,4 +628,77 @@ model PublicationCommunaute {
   @@index([id_communaute, date_publication])
   @@index([id_publication_parent])
   @@map("publication_communaute")
+}
+
+// =============================================================================
+// 29. Model : ApportMembre (Suivi Quantitatif des Apports Coopératifs)
+// =============================================================================
+model ApportMembre {
+  id_apport         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_lot            String    @db.Uuid
+  id_cooperative    String    @db.Uuid
+  id_utilisateur    String    @db.Uuid
+  quantite_apportee Decimal   @db.Decimal(12, 2)
+  unite_mesure      String    @db.VarChar(20)
+  statut_validation String    @default("En attente") @db.VarChar(20)
+  valide_par        String?   @db.Uuid
+  notes             String?   @db.VarChar(300)
+  date_apport       DateTime  @default(now()) @db.Timestamp(6)
+  date_validation   DateTime? @db.Timestamp(6)
+
+  // Relations
+  lot               LotProduit   @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  cooperative       Cooperative  @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: Cascade)
+  membre            Utilisateur  @relation("ApportUtilisateur", fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+  validateur        Utilisateur? @relation("ApportValidePar", fields: [valide_par], references: [id_utilisateur], onDelete: SetNull)
+
+  @@index([id_lot])
+  @@index([id_cooperative, statut_validation])
+  @@map("apport_membre")
+}
+
+// =============================================================================
+// 30. Model : ActiviteCooperative (Activités Soumises à Validation Admin)
+// =============================================================================
+model ActiviteCooperative {
+  id_activite       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_cooperative    String    @db.Uuid
+  id_auteur         String    @db.Uuid
+  type_activite     String    @db.VarChar(30)
+  titre             String    @db.VarChar(200)
+  description       String    @db.Text
+  date_prevue       DateTime? @db.Timestamp(6)
+  statut_validation String    @default("En attente") @db.VarChar(20)
+  valide_par        String?   @db.Uuid
+  motif_rejet       String?   @db.VarChar(300)
+  date_creation     DateTime  @default(now()) @db.Timestamp(6)
+  date_validation   DateTime? @db.Timestamp(6)
+
+  // Relations
+  cooperative       Cooperative  @relation(fields: [id_cooperative], references: [id_cooperative], onDelete: Cascade)
+  auteur            Utilisateur  @relation("ActiviteAuteur", fields: [id_auteur], references: [id_utilisateur], onDelete: Cascade)
+  validateur        Utilisateur? @relation("ActiviteValidePar", fields: [valide_par], references: [id_utilisateur], onDelete: SetNull)
+
+  @@index([id_cooperative, statut_validation])
+  @@map("activite_cooperative")
+}
+
+// =============================================================================
+// 31. Model : Notification (Notifications persistantes & actionnables)
+// =============================================================================
+model Notification {
+  id_notification  String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id_utilisateur   String   @db.Uuid
+  titre            String   @db.VarChar(100)
+  message          String   @db.Text
+  type             String   @db.VarChar(50)
+  lien_redirection String?  @db.VarChar(255)
+  lue              Boolean  @default(false)
+  date_creation    DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  utilisateur      Utilisateur @relation(fields: [id_utilisateur], references: [id_utilisateur], onDelete: Cascade)
+
+  @@index([id_utilisateur, lue])
+  @@map("notification")
 }

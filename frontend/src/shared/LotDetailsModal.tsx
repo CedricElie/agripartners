@@ -161,15 +161,71 @@ const LotDetailsModal: React.FC<LotDetailsModalProps> = ({ lot, user, onClose })
                   <div className="card border-0 shadow-sm rounded-4 mb-3" style={{ backgroundColor: '#f8f9fa' }}>
                     <div className="card-body p-3">
                       <div className="d-flex align-items-center gap-3">
-                        <div className="bg-secondary rounded-circle d-flex align-items-center justify-content-center text-white fw-bold" style={{ width: '50px', height: '50px' }}>
-                          {lot.proprietaire?.prenom?.[0] || 'V'}{lot.proprietaire?.nom?.[0] || ''}
+                        <div
+                          className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold flex-shrink-0"
+                          style={{ width: '50px', height: '50px', backgroundColor: lot.cooperative ? '#1B4332' : '#4B5563' }}
+                        >
+                          {lot.cooperative ? (
+                            <i className="bi bi-diagram-3-fill fs-5"></i>
+                          ) : (
+                            `${lot.proprietaire?.prenom?.[0] || 'V'}${lot.proprietaire?.nom?.[0] || ''}`
+                          )}
                         </div>
                         <div>
-                          <div className="small text-muted">Vendeur</div>
-                          <div className="fw-bold text-dark">{lot.proprietaire?.prenom} {lot.proprietaire?.nom}</div>
-                          <div className="small text-muted"><i className="bi bi-telephone-fill me-1"></i>{lot.proprietaire?.telephone || 'Non renseigné'}</div>
+                          <div className="small text-muted">
+                            {lot.cooperative ? 'Lot collectif — Coopérative' : 'Producteur / Vendeur'}
+                          </div>
+                          <div className="fw-bold text-dark">
+                            {lot.cooperative
+                              ? lot.cooperative.nom_cooperative
+                              : `${lot.proprietaire?.prenom || ''} ${lot.proprietaire?.nom || ''}`}
+                          </div>
+                          {lot.cooperative ? (
+                            <div className="small text-muted">
+                              <i className="bi bi-person me-1"></i>
+                              Référent : {lot.proprietaire?.prenom} {lot.proprietaire?.nom}
+                              {lot.cooperative.localisation_siege ? ` • ${lot.cooperative.localisation_siege}` : ''}
+                            </div>
+                          ) : (
+                            <>
+                              <div className="small text-muted"><i className="bi bi-telephone-fill me-1"></i>{lot.proprietaire?.telephone || 'Non renseigné'}</div>
+                              {Array.isArray(lot.proprietaire?.adhesions) && lot.proprietaire.adhesions.length > 0 && (
+                                <div className="mt-1">
+                                  {lot.proprietaire.adhesions.map((adh: any) => (
+                                    <span
+                                      key={adh.id_cooperative}
+                                      className="badge bg-white text-dark border me-1"
+                                      style={{ fontSize: '0.7rem', borderRadius: '4px' }}
+                                    >
+                                      <i className="bi bi-diagram-3 me-1 text-success"></i>
+                                      Membre de {adh.cooperative?.nom_cooperative}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
                       </div>
+
+                      {lot.cooperative && Array.isArray(lot.apports) && lot.apports.length > 0 && (
+                        <div className="mt-3 pt-2 border-top">
+                          <div className="small fw-semibold mb-1" style={{ color: '#1B4332' }}>
+                            <i className="bi bi-people-fill me-1"></i>
+                            Traçabilité des apports membres ({lot.apports.length})
+                          </div>
+                          <ul className="list-unstyled mb-0 small text-muted">
+                            {lot.apports.map((a: any) => (
+                              <li key={a.id_apport} className="d-flex justify-content-between py-1 border-bottom">
+                                <span>{a.membre?.prenom} {a.membre?.nom}</span>
+                                <strong className="text-dark">
+                                  {Number(a.quantite_apportee).toLocaleString()} {a.unite_mesure}
+                                </strong>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   </div>
 

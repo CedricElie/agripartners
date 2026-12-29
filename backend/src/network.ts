@@ -419,6 +419,16 @@ export function registerNetworkRoutes(app: Express, deps: NetworkRouteDeps) {
             date_reponse: null,
           },
         });
+        const sender = await prisma.utilisateur.findUnique({ where: { id_utilisateur: userId }, select: { prenom: true, nom: true, type_acteur: true } });
+        await prisma.notification.create({
+          data: {
+            id_utilisateur: id_destinataire,
+            titre: 'Nouvelle demande de connexion réseau',
+            message: `${sender ? `${sender.prenom} ${sender.nom} (${sender.type_acteur})` : 'Un partenaire'} souhaite rejoindre votre réseau B2B.`,
+            type: 'CONNECTION_INVITE',
+            lien_redirection: '/network?tab=partners',
+          },
+        }).catch(() => {});
         notifyUser(id_destinataire, { type: 'CONNECTION_INVITE', id_connexion: reopened.id_connexion });
         return res.status(201).json(reopened);
       }
@@ -432,6 +442,16 @@ export function registerNetworkRoutes(app: Express, deps: NetworkRouteDeps) {
         },
       });
 
+      const sender = await prisma.utilisateur.findUnique({ where: { id_utilisateur: userId }, select: { prenom: true, nom: true, type_acteur: true } });
+      await prisma.notification.create({
+        data: {
+          id_utilisateur: id_destinataire,
+          titre: 'Nouvelle demande de connexion réseau',
+          message: `${sender ? `${sender.prenom} ${sender.nom} (${sender.type_acteur})` : 'Un partenaire'} souhaite rejoindre votre réseau B2B.`,
+          type: 'CONNECTION_INVITE',
+          lien_redirection: '/network?tab=partners',
+        },
+      }).catch(() => {});
       notifyUser(id_destinataire, { type: 'CONNECTION_INVITE', id_connexion: created.id_connexion });
       return res.status(201).json(created);
     } catch (error) {
@@ -476,6 +496,16 @@ export function registerNetworkRoutes(app: Express, deps: NetworkRouteDeps) {
       });
 
       const otherId = conn.id_demandeur === userId ? conn.id_destinataire : conn.id_demandeur;
+      const responder = await prisma.utilisateur.findUnique({ where: { id_utilisateur: userId }, select: { prenom: true, nom: true } });
+      await prisma.notification.create({
+        data: {
+          id_utilisateur: otherId,
+          titre: nextStatus === 'Acceptee' ? 'Connexion réseau acceptée' : 'Demande de connexion mise à jour',
+          message: `${responder ? `${responder.prenom} ${responder.nom}` : 'Votre partenaire'} a ${nextStatus === 'Acceptee' ? 'accepté votre invitation réseau.' : 'répondu à votre demande de connexion.'}`,
+          type: 'CONNECTION_UPDATED',
+          lien_redirection: '/network?tab=partners',
+        },
+      }).catch(() => {});
       notifyUser(otherId, { type: 'CONNECTION_UPDATED', id_connexion: id, statut_connexion: nextStatus });
 
       return res.json(updated);
