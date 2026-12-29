@@ -1,284 +1,198 @@
 # AgriPartners (AGP) 🌾
 
-[![Architecture](https://img.shields.io/badge/Architecture-Cloud--Native%20%2F%20Kubernetes-blue.svg)](#architecture-technique)
-[![Frontend](https://img.shields.io/badge/Frontend-Vue.js%20%2F%20React%20%2B%20Vite%20%2B%20Tailwind-green.svg)](#architecture-technique)
-[![Backend](https://img.shields.io/badge/Backend-Node.js%20(Fastify%2FExpress)%20%2B%20Prisma-darkgreen.svg)](#architecture-technique)
-[![Database](https://img.shields.io/badge/Database-PostgreSQL%20(15%2B)%20%2B%20Redis-blue.svg)](#architecture-technique)
-[![License](https://img.shields.io/badge/License-Proprietary-red.svg)](#)
+[![Version](https://img.shields.io/badge/Version-0.1.0-1B4332.svg)](#)
+[![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript%20%2B%20Vite-1B4332.svg)](#tech-stack)
+[![Backend](https://img.shields.io/badge/Backend-Node.js%20(Express)%20%2B%20Prisma%207%20%2B%20WS-1F2937.svg)](#tech-stack)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL%20%2B%20Redis-1F2937.svg)](#tech-stack)
+[![Positioning](https://img.shields.io/badge/Model-B2B%20Matchmaking%20(Zero%20Payments)-A16207.svg)](#non-financial-b2b-positioning)
 
-AgriPartners (AGP) est une plateforme collaborative B2B et marketplace à forte valeur ajoutée, conçue spécifiquement pour connecter les maillons clés de l'écosystème agricole : producteurs, coopératives, grossistes, détaillants, transporteurs logistiques, magasiniers et experts agronomes. 
-
-Initialement pensé en 2013, le projet a été entièrement repensé et modernisé en **2026** pour adopter une architecture Cloud-Native, une traçabilité cryptographique locale sans blockchain, et des outils avancés d'intelligence artificielle et d'IoT thermique.
+**AgriPartners (AGP)** is a B2B/B2C agricultural marketplace and collaboration platform connecting the key actors of the agricultural value chain: **Producers (Agriculteurs), Cooperatives, Wholesalers (Grossistes), Retailers (Détaillants), Transporters, Warehouse Managers (Magasiniers), Processors (Transformateurs), Agronomist Experts, and Final Consumers**.
 
 ---
 
-## 📂 Structure du Projet & Dossier Design
+## 🎯 Non-Financial B2B Positioning
 
-Toute l'analyse fonctionnelle, logique, organisationnelle et physique du projet est documentée selon la méthodologie **MERISE** dans le dossier [design/](design/) :
+AgriPartners is strictly an **information exchange, supply-demand matching, negotiation, and logistics coordination** platform. To stay compliant with financial regulations (Cameroon & France), the platform **does not process payments, wallets, escrow, or financial transactions**:
+- Price and quantity terms are negotiated transparently on-platform; settlement happens offline directly between parties.
+- Order closure relies on **double physical delivery confirmation** (`Initiée` → `Clôturée`) and **delivery incident reporting** (`En litige`), backed by mutual trust ratings.
 
-| Livrable | Rôle / Description | Lien du Fichier |
+---
+
+## ✨ Core Features (v0.1.0)
+
+### 1. Marketplace & Real-Time Bidding (`OP-20` / `ROG-09`)
+- **Live Bid Negotiation Chat**: Real-time bidirectional messaging over authenticated WebSockets (`/ws` using JSON `{ type: 'AUTH', token }`) with a 3-second fallback sync and zero page refreshes.
+- **Safe Two-Step Bid Acceptance**: Offer decision controls are physically separated at the top of the negotiation modal (away from the message composer) and require an explicit confirmation checkbox to prevent accidental acceptance.
+- **Atomic Stock Locking**: Accepting a bid deducts the negotiated quantity, creates the order (`Commande` + `Composer`), and automatically expires incompatible pending bids.
+
+### 2. Cooperative Governance (`/cooperatives`, `ROG-15` / `ROG-16` / `ULT-07`)
+- **Organization-First Model**: Cooperatives are governed entities composed of existing platform members (standalone `Coopérative` user signups and orphaned cooperative lots are disabled).
+- **Member Management**: Autocomplete user search for inviting existing platform users, join requests, and role management (`Admin`, `Gestionnaire`, `Membre`).
+- **Pooled Offers vs. Individual Offers**:
+  - **Pooled Cooperative Lots**: Published inside `/cooperatives` by members with a Producer profile via a modal, approved by the cooperative admin (maker-checker `ROG-16`), backed by validated member volume contributions (`apport_membre`), and negotiable by the cooperative bureau.
+  - **Individual Producer Lots**: Published directly on the producer's personal dashboard with an automatic **"Membre de [Coopérative]"** trust badge on the marketplace.
+
+### 3. Logistics & Transporter Workflows (`OP-09` / `OP-10`)
+- **Fleet & Route Matching**: Transporters manage their vehicle fleet, submit tariff candidatures on open delivery requests, get assigned atomically, and confirm delivery.
+- **Arrival-Ordered Active Trips**: Active transporter courses are sorted chronologically by arrival (newest first).
+- **Bidirectional Clickable Notifications**: Every transport event (`TRANSPORT_NEW`, `TRANSPORT_CANDIDATURE`, `TRANSPORT_ASSIGNED`, `TRANSPORT_DELIVERED`) notifies both sides in real time with a direct link (`/?trajet=<id>`) opening the shared `TrajetDetailsModal`.
+
+### 4. Post-Delivery Closure, Incidents, Ratings & B2C Republication (`OP-08` / `OP-17`)
+- **Double Confirmation & Closure**: Both buyer and producer confirm physical delivery/reception (`Clôturée`), automatically marking the lot `Vendu` and notifying all participants (`/?commande=<id>`).
+- **Incident Reporting (`RS-08.2`)**: Either party can flag a delivery or quality incident (`En litige`), immediately notifying producer, buyer, and assigned transporter.
+- **Triangular 5-Star Ratings (`RS-08.3` / `ROG-06`)**: Once an order is closed, **Buyer ↔ Producer ↔ Transporter** can rate each other (duplicate ratings per order/target are blocked with `409`; non-participants with `403`).
+- **One-Click B2C Retail Republication**: Retailers (`Détaillant`) and Wholesalers (`Grossiste`) can republish closed wholesale orders directly as B2C retail offers (`type_lot: 'Détail'`, `vente_au_detail: true`) with origin traceability.
+
+### 5. AgriNetwork B2B (`/network`) & Persistent Notification History
+- **AgriNetwork**: Actor directory, partner connection requests, real-time direct messaging, actor/cooperative follows, and communities/forums.
+- **Actionable Navbar Alerts & Producer History**: All bid, transport, order, rating, network, and cooperative notifications are persisted in PostgreSQL (`public.notification`), accessible via the navbar Bell (**Non lues / Historique** + **Tout marquer lu**) and a dedicated **Historique Notifications** tab in the Producer dashboard with category filters and clickable deep links.
+
+### 6. Local Cryptographic Traceability
+- Quality certificates use local **SHA-256 hash chaining** (`hash_courant` / `hash_parent` via PostgreSQL trigger `trg_chainage_hash_certificat`) for tamper-evident auditability without blockchain overhead.
+
+---
+
+## 📂 MERISE Design Documentation
+
+All functional, organizational, logical, and physical design artifacts live in [design/](design/):
+
+| Deliverable | Description | File |
 | :--- | :--- | :--- |
-| **Index Master** | Index général et table des matières de la conception MERISE. | [MERISE.txt](design/MERISE.txt) |
-| **Acteurs & Services** | Cartographie des 15 rôles et flux de valeur bidirectionnels. | [acteurs.txt](design/acteurs.txt) |
-| **MCD** | Modèle Conceptuel des Données (Entités, Associations & Diagramme ERD Mermaid). | [agp_mcd.txt](design/agp_mcd.txt) |
-| **MCT** : | Modèle Conceptuel des Traitements (20 Opérations événementielles & Flowchart). | [agp_mct.txt](design/agp_mct.txt) |
-| **MOD** | Modèle Organisationnel des Données (Matrice CRUD & 9 Règles de Sécurité/ROG). | [agp_mod.txt](design/agp_mod.txt) |
-| **MOT** | Modèle Organisationnel des Traitements (Phases manuelles/systèmes & temps réel/asynchrones). | [agp_mot.txt](design/agp_mot.txt) |
-| **MLD** | Modèle Logique des Données (Traduction relationnelle en 3NF). | [agp_mld.txt](design/agp_mld.txt) |
-| **MLT** | Modèle Logique des Traitements (Cinématique des écrans, API REST / WS & K8s Architecture). | [agp_mlt.txt](design/agp_mlt.txt) |
-| **MPD** | Modèle Physique des Données (Script SQL de création PostgreSQL complet). | [agp_mpd.sql](design/agp_mpd.sql) |
-| **Synthèse Session** | Compte-rendu et feuille de route des travaux de conception. | [session_summary.md](design/session_summary.md) |
+| **Master Index** | MERISE table of contents | [MERISE.txt](design/MERISE.txt) |
+| **Actors & Value Flows** | Ecosystem roles & interactions | [acteurs.txt](design/acteurs.txt) |
+| **MCD** | Conceptual Data Model & Mermaid ERD | [agp_mcd.txt](design/agp_mcd.txt) |
+| **MCT** | Conceptual Processing Model (`OP-01` – `OP-20`) | [agp_mct.txt](design/agp_mct.txt) |
+| **MOD** | Organizational Data Model & Security Rules (`ROG-01` – `ROG-16`) | [agp_mod.txt](design/agp_mod.txt) |
+| **MOT** | Organizational Processing Model | [agp_mot.txt](design/agp_mot.txt) |
+| **MLD** | Relational Logical Data Model (3NF) | [agp_mld.txt](design/agp_mld.txt) |
+| **MLT** | Logical Processing Model, API & Architecture | [agp_mlt.txt](design/agp_mlt.txt) |
+| **MPD** | Complete PostgreSQL Physical Schema | [agp_mpd.sql](design/agp_mpd.sql) |
+| **Session Summary** | Architecture decisions & roadmap | [session_summary.md](design/session_summary.md) |
 
 ---
 
-## 🚀 Innovations Clés & Choix d'Architecture
-
-### 1. Traçabilité Cryptographique Locale (Anti-Falsification)
-Pour garantir l'intégrité absolue des certificats de qualité délivrés par les inspecteurs sans subir la complexité et les coûts d'une blockchain, AgriPartners implémente un **Chaînage de Hash Local** au niveau de la base de données.
-*   Chaque certificat de qualité est lié cryptographiquement au précédent via des colonnes `hash_courant` et `hash_parent`.
-*   Un trigger PostgreSQL (`trg_chainage_hash_certificat`) calcule de manière transparente un hash **SHA-256** combinant le certificat et son parent lors de l'insertion.
-*   Toute altération malveillante d'une note brise instantanément la chaîne et lève une alerte de sécurité.
-
-### 2. Système de Négociation Dynamique (Bidding Mutex)
-La plateforme intègre un moteur de négociation directe de gré à gré (quantité et prix unitaires) :
-*   **Compteurs Temps Réel** : Un trigger maintient à jour le champ `nombre_bids_ouverts` sur les fiches produits pour stimuler la concurrence.
-*   **Messagerie Contextuelle Fermée** : Tchats privés sécurisés et isolés par offre de bid (`ROG-09`).
-*   **Transaction Lock & Cascade Expiration** : L'acceptation d'un bid par le vendeur est gérée par la procédure stockée atomique `pr_accepter_bid`. Elle verrouille les stocks, déduit la quantité vendue, génère automatiquement le bon de commande, et **expire en cascade** toutes les offres concurrentes en attente qui dépassent désormais la quantité restante disponible.
-
-### 3. Architecture Cloud-Native & Orchestration Kubernetes (K8s)
-La plateforme est découpée en services stateless, optimisés pour la conteneurisation Docker :
-*   **Front-End** : Single Page Application (SPA) responsive sous **Vue.js (ou React) + Vite + Tailwind CSS**. Vite compile le code en assets statiques purs, hébergés dans un conteneur **Nginx Alpine** ultra-léger (< 30 Mo d'image, < 15 Mo de RAM). Cela garantit des performances maximales et une mise à l'échelle automatique instantanée via le Horizontal Pod Autoscaler (HPA) de Kubernetes.
-*   **Back-End** : API stateless sous **Node.js (Express / Fastify) + Prisma ORM** conteneurisée sous Alpine Linux. Hautement disponible, elle intègre des sondes de santé (`livenessProbe` / `readinessProbe`) pour l'autorétablissement par Kubernetes.
-
----
-
-## 🛠️ Schéma SQL & Initialisation de la Base de Données
-
-Le script SQL complet de création de base de données PostgreSQL est disponible sous [design/agp_mpd.sql](design/agp_mpd.sql).
-
-### Initialisation locale (Docker)
-Pour démarrer rapidement une instance PostgreSQL et exécuter le schéma AgriPartners :
-
-1. Démarrez un conteneur PostgreSQL :
-```bash
-docker run --name agp-postgres -e POSTGRES_DB=agripartners -e POSTGRES_PASSWORD=<your_postgres_password> -p 5432:5432 -d postgres:15-alpine
-```
-
-2. Injectez le script SQL :
-```bash
-docker exec -i agp-postgres psql -U postgres -d agripartners < design/agp_mpd.sql
-```
-
-3. Exécutez l'acceptation transactionnelle d'un Bid de test via la procédure PostgreSQL :
-```sql
-CALL pr_accepter_bid('UUID-DU-BID-ICI');
-```
-
----
-
----
-
-## 🚀 Quick Start Guide
+## 🚀 Quick Start (Docker Compose)
 
 ### Prerequisites
 - Docker & Docker Compose
-- PostgreSQL 13+ (or use Docker)
-- Node.js 20+ (for local development)
+- PostgreSQL 13+ (host service or container)
+- Node.js 20+ (optional, for local non-Docker dev)
 
-### Launch with Docker Compose
+### Setup & Launch
 
-1. **Clone & Configure Environment**:
+1. **Configure environment variables** (never commit `.env`):
 ```bash
-cd agripartners
 cp .env.example .env
-# Edit .env with your PostgreSQL DATABASE_URL and JWT_SECRET
+# Edit .env with your PostgreSQL DATABASE_URL and strong JWT_SECRET
 ```
 
-2. **Build and Start All Services**:
+2. **Initialize PostgreSQL schema** (first-time setup):
 ```bash
-docker compose up --build -d
+psql "<your_database_url_without_query_params>" < design/agp_mpd.sql
 ```
 
-Services will be available at:
-- **Frontend**: http://localhost (Nginx - React/Vite SPA)
-- **Backend API**: http://localhost:5000
-- **Redis Cache**: localhost:6379
-- **PostgreSQL**: Configured via `DATABASE_URL` in `.env`
+3. **Build and start services**:
+```bash
+docker compose build --no-cache backend frontend
+docker compose up -d
+```
 
-3. **Check Service Status**:
+Services:
+- **Frontend (Nginx + React/Vite SPA)**: `http://localhost`
+- **Backend API & WebSocket (`/ws`)**: `http://localhost:5000`
+- **Redis**: `localhost:6379`
+
+4. **Verify health**:
 ```bash
 docker compose ps
-docker compose logs -f backend
+docker compose logs --tail=20 backend
 ```
 
-### Admin Access
-
-See [ADMIN_SETUP.md](ADMIN_SETUP.md) for creating and managing admin accounts.
-
-**Admin Features**:
-- Access to `/admin` dashboard
-- User management
-- Product lot management
-- Order management
-- Article/blog management
-
-**Login**: http://localhost → Enter credentials → Access `/admin` console
+See [ADMIN_SETUP.md](ADMIN_SETUP.md) for creating and managing administrator accounts.
 
 ---
 
-## 💾 Database Management
+## 🔌 Key API Endpoints
 
-### Backup Database
-```bash
-PGPASSWORD=<db_password> pg_dump -h <db_host> -U <db_user> -d agripartners_db > backup_agripartners_$(date +%Y%m%d_%H%M%S).sql
-```
+All protected endpoints require `Authorization: Bearer <jwt_token>`. WebSockets connect to `/ws` and authenticate by sending `{ "type": "AUTH", "token": "<jwt_token>" }` after connection open (never in URL query parameters).
 
-### Restore Backup
-```bash
-PGPASSWORD=<db_password> psql -h <db_host> -U <db_user> -d agripartners_db < backup_agripartners_YYYYMMDD_HHMMSS.sql
-```
-
-### Apply Database Schema Changes (Prisma)
-```bash
-docker compose exec backend npm run prisma:push
-```
-
-### Run Database Migrations
-```bash
-docker compose exec backend npm run prisma:migrate
-```
+| Area | Method & Path | Description |
+| :--- | :--- | :--- |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Individual actor signup, login & profile |
+| **Lots** | `GET /api/lots`, `POST /api/lots`, `PUT /api/lots/:id`, `DELETE /api/lots/:id` | Marketplace catalog & individual lot CRUD |
+| **Bids** | `POST /api/bids`, `GET /api/bids/my`, `GET /api/bids/:id`, `PUT /api/bids/:id/status` | Offer submission, detail, accept/refuse |
+| **Bid Chat** | `GET /api/bids/:id/messages`, `POST /api/bids/:id/messages` | Private `ROG-09` negotiation messages |
+| **Orders** | `GET /api/commandes/me`, `PUT /api/commandes/:id/confirm-acheteur`, `PUT /api/commandes/:id/confirm-vendeur`, `PUT /api/commandes/:id/incident` | Double physical confirmation, closure & incident alerts |
+| **Ratings** | `POST /api/evaluations/utilisateur`, `GET /api/evaluations/utilisateur/:id` | Triangular 5-star ratings (`ROG-06`) |
+| **Transport** | `POST /api/trajets`, `GET /api/trajets/disponibles`, `GET /api/trajets/:id`, `POST /api/trajets/:id/candidatures`, `PUT /api/trajets/:id/assign`, `GET /api/trajets/mes-courses`, `PUT /api/trajets/:id/livraison` | Full logistics lifecycle & fleet management (`/api/vehicules`) |
+| **Cooperatives** | `GET /api/cooperatives`, `POST /api/cooperatives`, `GET /api/cooperatives/me`, `POST /api/cooperatives/:id/invite`, `POST /api/cooperatives/:id/lots`, `PUT /api/cooperatives/:id/lots/:lotId/validate`, `POST /api/cooperatives/:id/lots/:lotId/apports` | Cooperative governance, member invites, lot validation & pooled contributions |
+| **AgriNetwork** | `GET /api/network/directory`, `POST /api/network/connections`, `GET /api/network/messages/:id`, `GET /api/network/communities` | B2B networking, direct messages, follows & forums |
+| **Notifications** | `GET /api/notifications`, `PUT /api/notifications/:id/read`, `PUT /api/notifications/read-all` | Persistent notification history & read state |
+| **Admin** | `GET /api/admin/users`, `/lots`, `/commandes`, `/articles` | Admin console endpoints (`is_admin` required) |
 
 ---
 
-## 🏗️ Development & Local Setup
+## 📦 Tech Stack
 
-### Backend Development
-```bash
-cd backend
-npm install
-npm run dev              # Start with hot reload on port 5000
-```
-
-### Frontend Development
-```bash
-cd frontend
-npm install
-npm run dev              # Start Vite dev server on port 5173
-```
-
-### API Documentation
-
-**Key Endpoints**:
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/register` | Register new user |
-| POST | `/api/auth/login` | Login user |
-| GET | `/api/auth/me` | Get current user profile |
-| GET | `/api/status` | API health check |
-| GET | `/api/admin/users` | List all users (admin only) |
-| GET | `/api/admin/lots` | List all product lots (admin only) |
-| GET | `/api/admin/commandes` | List all orders (admin only) |
-| GET | `/api/admin/articles` | List all articles (admin only) |
-
-**Authentication**: Include JWT token in header:
-```bash
-Authorization: Bearer <your_jwt_token>
-```
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | React 19 + TypeScript + Vite + Bootstrap 5 (unified 4-color corporate palette) |
+| **Backend** | Node.js 20 + Express + TypeScript + `ws` (WebSockets) + Zod validation |
+| **ORM** | Prisma 7 (`@prisma/adapter-pg`) |
+| **Database** | PostgreSQL 13+ |
+| **Cache** | Redis 7 Alpine |
+| **Runtime** | Docker Compose + Nginx 1.25 Alpine |
 
 ---
 
-## 📦 Tech Stack (2026)
+## 🔐 Security Highlights
 
-| Layer | Technology | Version |
-|-------|------------|---------|
-| **Frontend** | React + Vite + Tailwind CSS | Latest |
-| **Backend** | Node.js + Express.js | v20 |
-| **ORM** | Prisma | v7.8.0 |
-| **Database** | PostgreSQL | v13+ |
-| **Cache** | Redis | v7-alpine |
-| **Auth** | JWT (jsonwebtoken) | v9.0.3 |
-| **Password Hash** | bcryptjs | v3.0.3 |
-| **Container** | Docker + Docker Compose | Latest |
-| **Reverse Proxy** | Nginx | 1.25-alpine |
+- **Secrets Hygiene**: All secrets (`DATABASE_URL`, `JWT_SECRET`) loaded exclusively from gitignored `.env` (template in `.env.example`); backend refuses to start without `JWT_SECRET`.
+- **Authentication & Authorization**: HS256-pinned JWT verification, bcrypt password hashing, server-side ownership enforcement (`ROG-09` for bid chat, `ROG-10` for vehicles/orders, `ROG-15`/`ROG-16` for cooperatives, `ROG-06` for anti-duplicate post-closure ratings).
+- **WebSocket Auth**: Tokens are sent in the first JSON `AUTH` message, never in URL query parameters.
+- **Input & Query Safety**: Parameterized Prisma ORM queries, Zod schema validation, UUID path validation, and strict MIME allow-listing on image uploads.
 
 ---
 
-## 🔐 Security Features
+## 📋 Project Structure
 
-✅ **Implemented**:
-- JWT-based authentication with 24h expiration
-- Bcryptjs password hashing (salt rounds: 10)
-- Admin role-based access control (`is_admin` flag)
-- Protected `/admin` endpoints with middleware
-- Secure database credentials via environment variables
-- CORS enabled for cross-origin requests
-- WebSocket support with Bearer token validation
-
-⚠️ **Recommendations**:
-- Change default admin password immediately after first login
-- Implement HTTPS in production (SSL/TLS)
-- Rotate JWT secret regularly
-- Enable database connection pooling
-- Implement audit logging for admin actions
-- Set up proper backup & disaster recovery procedures
-
----
-
-## 📋 Project Files
-
-```
+```text
 agripartners/
-├── docker-compose.yml          # Multi-service orchestration
-├── ADMIN_SETUP.md              # Admin user setup documentation
-├── README.md                   # This file
-├── backend/                    # Node.js Express API
+├── docker-compose.yml              # Backend, Frontend (Nginx) & Redis services
+├── .env.example                    # Environment variable template
+├── ADMIN_SETUP.md                  # Admin account setup guide
+├── README.md                       # Project documentation
+├── backend/
+│   ├── prisma/schema.prisma        # Prisma 7 schema (PostgreSQL)
 │   ├── src/
-│   │   └── index.ts            # Main server entry point
-│   ├── prisma/
-│   │   ├── schema.prisma       # Data models with is_admin field
-│   │   └── migrations/         # Database migrations
-│   ├── create_admin_user.ts    # Admin user seed script
-│   └── Dockerfile              # Backend container definition
-├── frontend/                   # React + Vite SPA
+│   │   ├── index.ts                # Core REST API, WebSocket hub, bids, orders, logistics
+│   │   ├── cooperatives.ts         # Cooperative governance, lots, apports & activities
+│   │   └── network.ts              # AgriNetwork B2B directory, connections, DMs & forums
+│   └── Dockerfile
+├── frontend/
 │   ├── src/
-│   │   ├── App.tsx             # Main app component with routing
-│   │   └── admin/
-│   │       └── AdminPage.tsx   # Admin dashboard component
-│   ├── vite.config.ts          # Vite build configuration
-│   └── Dockerfile              # Frontend container definition
-└── design/                     # MERISE methodology documentation
-    ├── agp_mpd.sql             # Physical data model (SQL schema)
-    ├── agp_mcd.txt             # Conceptual data model
-    └── ... (other MERISE artifacts)
+│   │   ├── App.tsx                 # Routing, auth & role dispatch
+│   │   ├── producteur/             # Producer dashboard, safe bid modal & notif history
+│   │   ├── cooperative/            # Cooperative governance workspace
+│   │   ├── transporteur/           # Transporter fleet, offers & arrival-sorted courses
+│   │   ├── network/                # AgriNetwork B2B pages
+│   │   ├── detaillant/             # Retailer entry (uses AcheteurPage)
+│   │   ├── grossiste/              # Wholesaler entry (uses AcheteurPage)
+│   │   ├── consommateur/           # B2C consumer marketplace
+│   │   ├── admin/                  # Admin console
+│   │   └── shared/
+│   │       ├── AcheteurPage.tsx    # Shared B2B/B2C buyer dashboard & B2C republish
+│   │       ├── NetworkNavAlerts.tsx# Actionable navbar bell (unread + history) & DMs
+│   │       ├── TrajetDetailsModal.tsx # Shared transport offer details modal
+│   │       └── LotDetailsModal.tsx # Lot details with cooperative traceability
+│   └── Dockerfile
+└── design/                         # Complete MERISE methodology documentation
 ```
 
 ---
 
-## 🔄 Deployment Pipeline
+## 📞 Project Metadata
 
-### Development Environment
-- **Compose**: `docker compose up` (all 3 services locally)
-- **Database**: PostgreSQL (configured via `.env`)
-
-### Production Readiness
-- **Kubernetes Manifests**: Ready for deployment on K8s clusters
-- **Health Checks**: Liveness & readiness probes configured
-- **Scaling**: Horizontal Pod Autoscaler ready (stateless design)
-- **Database**: Managed PostgreSQL instance recommended
-
-### CI/CD Recommendations
-1. Build Docker images on every commit
-2. Run tests in separate build stage
-3. Push to container registry
-4. Deploy to staging environment
-5. Smoke tests & integration tests
-6. Promote to production
-
----
-
-## 📞 Contact & Collaboration
-
-*   **Propriétaire** : Cedric Elie / AgriPartners
-*   **Version** : 2.0.0 (Perspectives 2026 - Kubernetes & Traçabilité Cryptographique)
-*   **Status** : Prêt pour la phase de prototypage technique (MPT)
-*   **Last Updated** : May 24, 2026 - Admin role implementation complete
+- **Owner**: Cedric Elie / AgriPartners
+- **Repository**: https://github.com/CedricElie/agripartners
+- **Current Release**: `0.1.0`
