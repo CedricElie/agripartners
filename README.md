@@ -1,4 +1,4 @@
-# AgriPartners (AGP) 🌾
+# AgriPartners (AGP)
 
 [![Version](https://img.shields.io/badge/Version-0.1.0-1B4332.svg)](#)
 [![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript%20%2B%20Vite-1B4332.svg)](#tech-stack)
@@ -10,7 +10,7 @@
 
 ---
 
-## 🎯 Non-Financial B2B Positioning
+## Non-Financial B2B Positioning
 
 AgriPartners is strictly an **information exchange, supply-demand matching, negotiation, and logistics coordination** platform. To stay compliant with financial regulations (Cameroon & France), the platform **does not process payments, wallets, escrow, or financial transactions**:
 - Price and quantity terms are negotiated transparently on-platform; settlement happens offline directly between parties.
@@ -18,7 +18,7 @@ AgriPartners is strictly an **information exchange, supply-demand matching, nego
 
 ---
 
-## ✨ Core Features (v0.1.0)
+## Core Features (v0.1.0)
 
 ### 1. Marketplace & Real-Time Bidding (`OP-20` / `ROG-09`)
 - **Live Bid Negotiation Chat**: Real-time bidirectional messaging over authenticated WebSockets (`/ws` using JSON `{ type: 'AUTH', token }`) with a 3-second fallback sync and zero page refreshes.
@@ -52,7 +52,7 @@ AgriPartners is strictly an **information exchange, supply-demand matching, nego
 
 ---
 
-## 📂 MERISE Design Documentation
+## MERISE Design Documentation
 
 All functional, organizational, logical, and physical design artifacts live in [design/](design/):
 
@@ -71,7 +71,7 @@ All functional, organizational, logical, and physical design artifacts live in [
 
 ---
 
-## 🚀 Quick Start (Docker Compose)
+## Quick Start (Docker Compose)
 
 ### Prerequisites
 - Docker & Docker Compose
@@ -112,7 +112,7 @@ See [ADMIN_SETUP.md](ADMIN_SETUP.md) for creating and managing administrator acc
 
 ---
 
-## 🔌 Key API Endpoints
+## Key API Endpoints
 
 All protected endpoints require `Authorization: Bearer <jwt_token>`. WebSockets connect to `/ws` and authenticate by sending `{ "type": "AUTH", "token": "<jwt_token>" }` after connection open (never in URL query parameters).
 
@@ -132,7 +132,7 @@ All protected endpoints require `Authorization: Bearer <jwt_token>`. WebSockets 
 
 ---
 
-## 📦 Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 | :--- | :--- |
@@ -145,7 +145,7 @@ All protected endpoints require `Authorization: Bearer <jwt_token>`. WebSockets 
 
 ---
 
-## 🔐 Security Highlights
+## Security Highlights
 
 - **Secrets Hygiene**: All secrets (`DATABASE_URL`, `JWT_SECRET`) loaded exclusively from gitignored `.env` (template in `.env.example`); backend refuses to start without `JWT_SECRET`.
 - **Authentication & Authorization**: HS256-pinned JWT verification, bcrypt password hashing, server-side ownership enforcement (`ROG-09` for bid chat, `ROG-10` for vehicles/orders, `ROG-15`/`ROG-16` for cooperatives, `ROG-06` for anti-duplicate post-closure ratings).
@@ -154,7 +154,7 @@ All protected endpoints require `Authorization: Bearer <jwt_token>`. WebSockets 
 
 ---
 
-## 📋 Project Structure
+## Project Structure
 
 ```text
 agripartners/
@@ -191,7 +191,7 @@ agripartners/
 
 ---
 
-## 📞 Project Metadata
+## Project Metadata
 
 - **Owner**: Cedric Elie / AgriPartners
 - **Repository**: https://github.com/CedricElie/agripartners
